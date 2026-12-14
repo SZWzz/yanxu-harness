@@ -1,6 +1,6 @@
 # Supported versions and dependencies
 
-> Status: **public alpha release candidate, `0.6.0a1`** (2026-12-14).
+> Status: **public alpha release, `0.6.0a1`** (2026-12-14).
 > This file distinguishes declared compatibility from actual
 > execution evidence; alpha APIs and persistence formats may change.
 
@@ -10,9 +10,13 @@ correlated diagnostics introduced in `0.5.0a1`. Release validation and artifact 
 are tracked in [the release record](docs/release-0.6.0a1.zh-CN.md).
 The earlier release evidence below applies to its original source and artifacts.
 
-The current release candidate is `0.6.0a1`; the published artifact identity, source
-commit and platform results are recorded in [the release record](docs/release-0.6.0a1.zh-CN.md)
-after the release gate runs.
+The current release is [0.6.0a1 on PyPI](https://pypi.org/project/yanxu-harness/0.6.0a1/),
+from tag `v0.6.0a1` / source `62ecf79500856156fb0dc6c119679e33ff14f48f`. Its
+[seven-job matrix](https://github.com/SZWzz/yanxu-harness/actions/runs/49324738381)
+passed Linux Python 3.10/3.11/3.12, macOS/Windows Python 3.12, license and doc checks.
+The [release workflow](https://github.com/SZWzz/yanxu-harness/actions/runs/49324901193)
+rebuilt from the clean tag and its digests match the uploaded PyPI files; artifact
+hashes and the fresh-install check are in [the release record](docs/release-0.6.0a1.zh-CN.md).
 
 ## Getting help
 

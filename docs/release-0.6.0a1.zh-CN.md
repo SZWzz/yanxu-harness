@@ -1,6 +1,7 @@
 # 0.6.0a1 候选与发行记录
 
-日期：2026-12-14，Asia/Shanghai。状态：**本地候选门禁已通过；GitHub/PyPI 发布结果待补**。
+日期：2026-12-14，Asia/Shanghai。状态：**已创建 `v0.6.0a1` GitHub 预发布并发布到正式 PyPI；
+发布工作流与跨平台矩阵通过。**
 基线：`0.5.0a1`（源码 `c6f8dca`，已在 PyPI）。本轮新增可选 goal 原语，版本升为
 `0.6.0a1`，保持 Alpha。旧版本的标签、制品与验证记录保留原归属。
 
@@ -60,5 +61,20 @@
 
 ## 发布结果
 
-待补：GitHub `v0.6.0a1` 预发布、`publish to PyPI` 工作流结果、PyPI 实际 wheel/sdist 摘要与
-全新虚拟环境安装验证。
+0.6.0a1 已发布到正式 PyPI。发布源码为 `62ecf79500856156fb0dc6c119679e33ff14f48f`，注释标签
+`v0.6.0a1` 固定指向该提交；源码提交时工作树干净。本地候选与最终制品由不同构建产生，
+以下摘要属于工作流实际构建并上传的字节，不用本地候选摘要替代。
+
+| 检查 | 实际结果 |
+| --- | --- |
+| GitHub 预发布 | [v0.6.0a1](https://github.com/SZWzz/yanxu-harness/releases/tag/v0.6.0a1)，`prerelease=true` |
+| 发布工作流 | [49324901193](https://github.com/SZWzz/yanxu-harness/actions/runs/49324901193)，build 与 publish 两个 job 均成功 |
+| 跨平台矩阵 | [49324738381](https://github.com/SZWzz/yanxu-harness/actions/runs/49324738381)，7 个 job 全部成功：Linux Python 3.10/3.11/3.12、macOS/Windows Python 3.12、license/notice 与文档锚点 |
+| 工作流验证报告 | Linux CPython 3.12.16，`git rev-parse HEAD` = `62ecf795…`，构建时工作树干净；wheel 151 项、sdist 426 项；wheel/sdist 各自树外安装并运行复制套件与示例 01–21 |
+| 正式 PyPI wheel | `yanxu_harness-0.6.0a1-py3-none-any.whl`，778802 bytes，sha256 `2e62d146c5c0e5033b169a86da2be5a3c3f01604cd06a0ed470ad21bbb978a25`，上传 `2026-12-14T15:49:30Z` |
+| 正式 PyPI sdist | `yanxu_harness-0.6.0a1.tar.gz`，1870836 bytes，sha256 `d04904c0ca8a1dc6afdfe76404cd7a18cd3a221040cf0b8f0bb9bfc2d76e6617`，上传 `2026-12-14T15:49:31Z` |
+| 摘要一致性 | PyPI 两份文件的 sha256 与发布工作流 `pypi-verification/SHA256SUMS` 逐字节一致 |
+| 公开安装 | 无缓存新虚拟环境安装精确版本：distribution 与 runtime 均为 `0.6.0a1`，模块来自该环境的 `site-packages`；示例 21 退出码 0，输出两轮完成 |
+
+本次未调用真实付费模型；脚本化 provider 与离线示例只证明 harness 行为，不证明真实模型任务质量。
+PyPI 不能覆盖同名文件，后续修复必须发布新版本。

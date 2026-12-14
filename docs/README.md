@@ -1,6 +1,6 @@
 # Documentation / 文档索引
 
-Current release / 当前发布：**`0.6.0a1` · public alpha candidate**。门禁与发布结果见[发行记录](release-0.6.0a1.zh-CN.md)。已发布 `0.5.0a1` 的证据保留在[原发行记录](release-0.5.0a1.zh-CN.md)，不替代本次发行验证。
+Current release / 当前发布：**`0.6.0a1` · public alpha**。已发布到 PyPI，跨平台矩阵与发布工作流通过，见[发行记录](release-0.6.0a1.zh-CN.md)。已发布 `0.5.0a1` 的证据保留在[原发行记录](release-0.5.0a1.zh-CN.md)，不替代本次发行验证。
 
 ## Start here / 从这里开始
 

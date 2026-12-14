@@ -1,10 +1,12 @@
 # Verification record
 
-## 0.6.0a1 release-candidate validation (2026-12-14)
+## 0.6.0a1 release validation (2026-12-14)
 
-Source-checkout candidate on `main`; this is not a published-artifact claim. The
-GitHub release workflow rebuilds from the tag, and its artifacts are recorded in
-[the release record](release-0.6.0a1.zh-CN.md) once it runs.
+`0.6.0a1` was published to PyPI from tag `v0.6.0a1` / source
+`62ecf79500856156fb0dc6c119679e33ff14f48f`. The release workflow rebuilt from the
+clean tag and its `SHA256SUMS` match the two files on PyPI byte for byte. The local
+candidate below was a separate build and is retained as source-checkout evidence,
+not as the published artifact.
 
 | Check | Command | Observed |
 | --- | --- | --- |
@@ -12,10 +14,14 @@ GitHub release workflow rebuilds from the tag, and its artifacts are recorded in
 | Offline CI (install, tests, import fence, wheel/sdist outside tree, docs, provenance) | `.venv/bin/python scripts/ci_check.py --offline --wheelhouse build-wheelhouse` | **6 steps, failed: none** |
 | Release verifier | `.venv/bin/python scripts/verify_release.py --offline --wheelhouse build-wheelhouse --out build/release-0.6.0a1` | wheel and sdist installed outside the tree; sdist suite **1925 passed, 30 skipped**; examples 01–21 OK |
 | Goals contract group | `tests/test_goals_contract.py` … `tests/test_examples_goals.py` | **56 passed** |
+| GitHub release workflow | [49324901193](https://github.com/SZWzz/yanxu-harness/actions/runs/49324901193) | build and OIDC publish jobs succeeded; Linux CPython 3.12.16, clean tree at `62ecf795…`, wheel/sdist installed outside the tree |
+| Cross-platform matrix | [49324738381](https://github.com/SZWzz/yanxu-harness/actions/runs/49324738381) | 7 jobs succeeded: Linux Python 3.10/3.11/3.12, macOS/Windows Python 3.12, licenses, doc anchors |
+| PyPI artifact identity | PyPI JSON + workflow `pypi-verification/SHA256SUMS` | wheel `2e62d146…978a25` (778802 bytes), sdist `d04904c0…6e6617` (1870836 bytes); identical |
+| Public install | fresh venv, `pip install --no-cache-dir --index-url https://pypi.org/simple/ 'yanxu-harness==0.6.0a1'` | distribution and runtime `0.6.0a1`; module from that venv's site-packages; example 21 exited 0 |
 
 The source suite and the release verifier use scripted providers. No real or paid model
-provider was called. Python 3.10/3.11 and other operating systems are not covered by this
-local record; the GitHub matrix is awaited.
+provider was called. The GitHub matrix covers the named interpreters and platforms; it does
+not establish real-model task quality or production capacity.
 
 ## 0.5.0a1 release validation (2026-10-30)
 

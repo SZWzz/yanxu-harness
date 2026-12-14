@@ -6,7 +6,7 @@
 
 在自己的应用里构建 Agent，继续掌握权限、数据和业务操作。Yanxu 管理执行进度，逐个结算工具调用，并将完整会话与发送给模型的上下文分开管理。基础包**没有第三方运行时依赖**。
 
-> **Alpha · Python 3.10+ · MIT。** 当前发布版本为 `0.5.0a1`。API 和持久化格式仍可能调整，详见[公开契约](docs/contract.md)与[验证记录](docs/verification.md)。
+> **Alpha · Python 3.10+ · MIT。** 当前发布版本为 `0.6.0a1`。API 和持久化格式仍可能调整，详见[公开契约](docs/contract.md)与[验证记录](docs/verification.md)。
 
 [快速开始](#快速开始) · [使用边界](#使用边界与当前限制) · [文档索引](docs/README.md) · [问题反馈](https://github.com/SZWzz/yanxu-harness/issues)
 
@@ -28,10 +28,10 @@ Yanxu 将这些执行边界明确下来：
 ### 从 PyPI 安装
 
 ```bash
-python -m pip install 'yanxu-harness==0.5.0a1'
+python -m pip install 'yanxu-harness==0.6.0a1'
 ```
 
-这是 Alpha 预发布版本，安装时请明确指定版本，或使用 `--pre`。可选适配器可通过 `python -m pip install 'yanxu-harness[yaml,pydantic,mcp]==0.5.0a1'` 安装。
+这是 Alpha 预发布版本，安装时请明确指定版本，或使用 `--pre`。可选适配器可通过 `python -m pip install 'yanxu-harness[yaml,pydantic,mcp]==0.6.0a1'` 安装。
 
 ### 从源码安装
 
@@ -108,12 +108,22 @@ async with open_extensions(plan) as deployment:
 详见[扩展开发指南](docs/extensions.zh-CN.md)、[ADR](docs/extensions-adr.zh-CN.md) 与
 [E0–E3 交付报告](docs/extensions-delivery-report.zh-CN.md)。
 
+### 可选目标（Goals）
+
+宿主可以把一个持久目标绑定到会话，按有界轮次推进：`GoalService` 管理目标状态与轮次账本，
+`GoalDriver` 每轮调用现有 `Harness.start`，因此没有第二个模型循环、没有后台守护进程，
+也没有第二份操作账本。`goal_definitions` 与 `GoalControlPolicy` 是参考工具与策略；SQLite
+目标存储是可选的，宿主也可以实现 `GoalStore` 端口。驱动在目标完成、具体阻塞、轮次上限、
+运行失败/取消/挂起或宿主回调要求停止时结束，不会从模型文本推断“已完成”。
+
+见 [Goal 控制面契约](docs/goals-contract.zh-CN.md) 与离线[两轮示例](examples/21_goal_rounds.py)。
+
 ### 安装本地发行包
 
 取得已验证的本地发行包后，安装其中的 wheel 并确认版本：
 
 ```bash
-python -m pip install /path/to/yanxu_harness-0.5.0a1-py3-none-any.whl
+python -m pip install /path/to/yanxu_harness-0.6.0a1-py3-none-any.whl
 python -c "import yanxu_harness; print(yanxu_harness.__version__)"
 ```
 

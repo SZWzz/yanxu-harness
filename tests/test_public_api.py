@@ -240,6 +240,29 @@ PUBLIC_SURFACE: dict[str, tuple[str, ...]] = {
         "topological_order",
         "validate_graph",
     ),
+    "yanxu_harness.goals": (
+        "GOAL_SCHEMA_VERSION",
+        "GOAL_STORE_SCHEMA_VERSION",
+        "GOAL_TOOL_NAMES",
+        "GoalControlPolicy",
+        "GoalDriveReport",
+        "GoalDriver",
+        "GoalEvent",
+        "GoalRecord",
+        "GoalRefused",
+        "GoalRound",
+        "GoalRoundOutcome",
+        "GoalRoundStatus",
+        "GoalService",
+        "GoalSnapshot",
+        "GoalStatus",
+        "GoalStop",
+        "GoalStore",
+        "HarnessRoundLauncher",
+        "MemoryGoalStore",
+        "SqliteGoalStore",
+        "goal_definitions",
+    ),
 }
 
 DOCUMENTS = ("README.md", "docs/contract.md", "docs/adapters.md", "docs/recovery.md", "docs/verification.md")
@@ -283,7 +306,10 @@ def test_the_public_surface_is_smaller_than_the_module_tree() -> None:
     assert len(modules) >= 20, "the module count changed unexpectedly"
     # The point is that the documented list is a deliberate subset, not a dump: it is
     # far smaller than the number of public module-level names in the tree.
-    assert documented < 200, f"{documented} documented names is not a curated surface"
+    # The cap is a heuristic against "document everything", not a product limit.
+    # It moves when a new optional module is added deliberately; goals added 21
+    # names to the curated set in 0.6.0a1.
+    assert documented < 260, f"{documented} documented names is not a curated surface"
 
 
 @pytest.mark.skipif(not (PACKAGE_ROOT / "docs").is_dir(), reason="文档不在这份检出里")

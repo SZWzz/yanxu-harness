@@ -1,4 +1,4 @@
-# Public contract (0.5.0a1)
+# Public contract (0.6.0a1)
 
 This document is the authority for what `yanxu_harness` promises. If code and
 this file disagree, one of them is a defect; the tests in `../tests/` decide
@@ -8,8 +8,8 @@ which.
 
 Public alpha. The source lives at
 <https://github.com/SZWzz/yanxu-harness>; the distribution name is `yanxu-harness`
-and the import name is `yanxu_harness`. The `0.5.0a1` alpha is available from
-PyPI or as verified local artifacts. `0.5.0a1` means what it says: the
+and the import name is `yanxu_harness`. The `0.6.0a1` alpha is available from
+PyPI or as verified local artifacts. `0.6.0a1` means what it says: the
 *shape* of the public API is deliberate and tested, and it may still change between
 alpha releases, with the change recorded in the changelog. The end-to-end chain this
 alpha is built for — task → tool call → preview → pause → process exit → new process
@@ -48,6 +48,7 @@ Implemented and tested in this release:
 | Read-only run diagnostics | `src/yanxu_harness/diagnostics/` |
 | Offline task evaluation | `src/yanxu_harness/evals/` |
 | Durable task contract (frozen vocabulary and capability port) | `src/yanxu_harness/tasks/` |
+| Goals: one session objective and bounded rounds (development candidate) | `src/yanxu_harness/goals/` |
 
 The `0.5.0a1` release includes optional Plan/DAG orchestration under
 `src/yanxu_harness/plans/`. This capability was absent from the published
@@ -56,6 +57,15 @@ in [the Plan contract](plans-contract.zh-CN.md), with stage evidence in
 [the implementation progress log](plans-progress.zh-CN.md). The host-facing wiring,
 evidence responsibilities and migration path are in [the integration guide](plans-integration.zh-CN.md).
 Hosts opt in through `OrchestrationStore`; ordinary Task and single-Run integrations remain separate.
+
+The current development candidate adds optional goals under
+`src/yanxu_harness/goals/`: one durable objective for one
+`(namespace, session_id)` pair, a bounded round driver that calls the existing
+`Harness.start`, a versioned goal store and three reference tools. It is not a
+daemon and not a second loop. The full control contract is in
+[the Goal contract](goals-contract.zh-CN.md); the release plan is in
+[the implementation plan](goals-implementation-plan.zh-CN.md). A deployment that
+never imports `yanxu_harness.goals` behaves exactly as it did before goals existed.
 
 The current development candidate freezes host-resolved Plan execution scope in
 [the E0 execution-binding contract](execution-binding-contract.zh-CN.md). Its
@@ -706,6 +716,42 @@ not add a second loop, gateway, scheduler or operation ledger.
   still match the head it was produced for. `SummaryBudget` is absolute and
   `SummaryUsage` is committed with the facts, so a resume continues the recorded spend and
   an unconfirmed cost stays `usage_unknown` — never zero.
+
+### Goals (optional)
+
+* `src/yanxu_harness/goals/service.py#GoalService`
+  owns creation, reading, edit/pause/resume/complete/block/cancel and the durable
+  round ledger. Every mutation carries a trusted principal, a `request_id` and a
+  control-version CAS; a replay returns the original fact and a stale write is
+  `version_conflict`, never an overwrite.
+* One **live** goal (`active` / `paused`) per session. `completed` and `cancelled`
+  are terminal; `blocked` is stopped but a trusted host may resume it. A model
+  cannot resume a blocked goal and cannot name a namespace, session or goal in
+  tool arguments.
+* A **round is one `Harness.start` invocation**, not one model turn. `begin_round`
+  commits the open round *before* dispatch, so a crash leaves a fact to reconcile.
+  `settle_round` accepts only terminal run statuses; a suspended/running run keeps
+  the round open and the driver stops rather than inventing an outcome.
+* `src/yanxu_harness/goals/driver.py#GoalDriver` is bounded by the goal's
+  `max_rounds` and an optional per-call cap. It stops on goal termination, round
+  limit, run failure/cancellation/usage limit, suspension, a changed goal, a
+  missing run, cancellation or a host `should_continue` callback. It starts no
+  thread and survives no process.
+* `src/yanxu_harness/goals/ports.py#GoalStore` is one transaction per mutation:
+  goal row, audit events, round row and idempotency stamp commit together. The
+  SQLite reference store has its own schema version and file; read-only mode
+  creates nothing, and an unknown schema version is refused.
+* `src/yanxu_harness/goals/tools.py#goal_definitions` returns `create_goal`,
+  `get_goal` and `update_goal`. They declare `WRITE`/`READ` effects, carry a
+  preview, and route through the existing `ToolGateway`. A refusal is returned as
+  an explicit `FAILED` result, not an unexpected exception (which would become
+  `UNKNOWN` and stop the run).
+* `src/yanxu_harness/goals/policy.py#GoalControlPolicy` allows only the goal
+  control tools and delegates every other decision to the host policy. A host that
+  wants approval for goal changes can wrap it with `allow_writes=False`.
+* Not promised: an HTTP endpoint, a web/TUI, a background goal daemon, automatic
+  retry or automatic round extension, cross-session/shared goals, or a substitute
+  for Plan/DAG approval.
 
 ### Persistence
 

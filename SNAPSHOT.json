@@ -22,14 +22,14 @@
       "sha256": "ccb43d0a76f0a754c14b2792268b64622666983fd93ca320b71b698af772b9da"
     },
     {
-      "bytes": 18704,
+      "bytes": 20278,
       "path": "CHANGELOG.md",
-      "sha256": "12f417fb651a5a428c45e7f3de410daeed55052d28c3e8dbb499bd0b02a9f631"
+      "sha256": "8b6c60cecb2c4fc58ffc9985646ed4632931e7bbf8b5746f52ac99ea57f5060d"
     },
     {
       "bytes": 6273,
       "path": "CONTRIBUTING.md",
-      "sha256": "519a591112d250890f6e65ac4c974bddad39573c0bae685e773b719463e9052f"
+      "sha256": "66d5537c3b9354cca373ef0039162e5baa5ef1150334bccfd31f731f5905d279"
     },
     {
       "bytes": 1062,
@@ -47,14 +47,14 @@
       "sha256": "a0033f53c5daa636bb9bb90144f8639b7b011b8f6d5a238dee5fbf6445b954bc"
     },
     {
-      "bytes": 21396,
+      "bytes": 22187,
       "path": "README.md",
-      "sha256": "f0b4b5560918a204e14e5538a188ffe7843982d1367470d84a5a6c9edb87d75b"
+      "sha256": "f0b8b90c4992af9e986104a8dee5a14d01ccfc7c2d7ef6223312520e399a7570"
     },
     {
-      "bytes": 17055,
+      "bytes": 17784,
       "path": "README.zh-CN.md",
-      "sha256": "51a3e5a80a5c66c4500f12942e556b680c52e5b60111993e2e9adc0fa9f54e8a"
+      "sha256": "7d16fdef3204ace1e5ae501ba257c68ae948ffc626be93390f88147ef244d3a6"
     },
     {
       "bytes": 3242,
@@ -62,9 +62,9 @@
       "sha256": "8a169e9744abdeec2fbbf2a8b01deaf6f812d5290bae43e79db31d9bd32bdec8"
     },
     {
-      "bytes": 10523,
+      "bytes": 10462,
       "path": "SUPPORT.md",
-      "sha256": "e49966ed42fc67644535ec3e2b81a6deb3d7a9a739e0f7e3529c4c9093977e9f"
+      "sha256": "413aece26503b9d6fd0a393d32a6f52907c49c9bba3ef1a1f66dd72bcd18d5f2"
     },
     {
       "bytes": 2380,
@@ -72,9 +72,9 @@
       "sha256": "72479f21a2faea17b7f4f01197451cb6e455714027fe92e3ca7ef55a8d6555f4"
     },
     {
-      "bytes": 6879,
+      "bytes": 7347,
       "path": "docs/README.md",
-      "sha256": "cf83428f53bafbf866094be05963e6eca25e22cd997273a3b035595c224e065e"
+      "sha256": "736e5fbcb584016ad365f3a905e04904f158004d55df759714b42778c94bc051"
     },
     {
       "bytes": 36474,
@@ -122,9 +122,9 @@
       "sha256": "3318e214386b4444619a44073c4f108c7eb33e57584997494a82b40418749eb4"
     },
     {
-      "bytes": 74933,
+      "bytes": 77958,
       "path": "docs/contract.md",
-      "sha256": "a093bbc1cbfaa028c5138809b6c828388e69b861a7bdf913296fd3635b697fed"
+      "sha256": "f15e4de2dfe689eb23dd1144a9913f1bc5dcbe6a9f6bac715334b465db5607b9"
     },
     {
       "bytes": 12970,
@@ -142,9 +142,9 @@
       "sha256": "d371b8771f22a5f21a32ffcc6057265186e1e084801deeb4c76bedc759745acc"
     },
     {
-      "bytes": 27305,
+      "bytes": 27495,
       "path": "docs/current-harness-architecture.zh-CN.md",
-      "sha256": "00b0aea70837d5aa4e2d1e35b2bcb148f4940d6dd19ff4edb504a52a71b34b74"
+      "sha256": "ef452d2b80cceeb383fb7a30c2ed866c4b053d239bf95e0d543bd3e929c4b6bd"
     },
     {
       "bytes": 6492,
@@ -232,14 +232,24 @@
       "sha256": "b7cde9bb993770faba91ec0d99387f4af63c53cd216757e9afd1f8f2614c78c2"
     },
     {
+      "bytes": 7073,
+      "path": "docs/goals-contract.zh-CN.md",
+      "sha256": "1a0ac97560b15d4488e166381d5d7f7f0b5c68ee4f9eea7f69aa9d444bfc59ab"
+    },
+    {
+      "bytes": 46397,
+      "path": "docs/goals-implementation-plan.zh-CN.md",
+      "sha256": "c686cbd5acb8b11e297db6aa95e94a2f983acdf08cc457d308a7c5022e504832"
+    },
+    {
       "bytes": 19712,
       "path": "docs/harness-durable-commit-fix-plan.zh-CN.md",
       "sha256": "c7de3b8ee4b6c2d0f0dd765922070608e308ff94716218ab24f5abcf186c3641"
     },
     {
-      "bytes": 19284,
+      "bytes": 19452,
       "path": "docs/harness-evolution-roadmap.zh-CN.md",
-      "sha256": "cebfad2d3ed2ae0b0155927a0342d918167f5521076947019466ab2dfe316c1d"
+      "sha256": "1480f62bbb9621551535db851a96b6386597292bafe159ee4524cabfcb88d000"
     },
     {
       "bytes": 37667,
@@ -344,7 +354,7 @@
     {
       "bytes": 3774,
       "path": "docs/pypi-publishing.zh-CN.md",
-      "sha256": "bffdea70151579085437817bc86e2864477bbbf3448316750e8a9a13a729b60c"
+      "sha256": "bfc3ab1cf03271348683f8316bade53596d72d6387ae6e11c90eade3bb9a23ec"
     },
     {
       "bytes": 27090,
@@ -365,6 +375,11 @@
       "bytes": 7960,
       "path": "docs/release-0.5.0a1.zh-CN.md",
       "sha256": "9040f048e262ab6a2f9f0cff009aa82dce7ff36433c403e550fb0518db1f9df9"
+    },
+    {
+      "bytes": 4414,
+      "path": "docs/release-0.6.0a1.zh-CN.md",
+      "sha256": "33b404e5310e1dcd8c0d6676eb5d5a6c1ed698456af9fdab49f0e8f92993bd61"
     },
     {
       "bytes": 16262,
@@ -437,9 +452,9 @@
       "sha256": "b3d1791ed3fd5043f179bf80c41bd1081532b4383423a3ae03619400fedc536f"
     },
     {
-      "bytes": 113232,
+      "bytes": 115815,
       "path": "docs/verification.md",
-      "sha256": "d70b6bac367aca5bd4286dc2d877975d600fda954e0aa4e09d6961ca0b3c4cb5"
+      "sha256": "60249b1b2eebd1770c57379f5046b95f88bdc0e268f73c2cc9a13d3af49410be"
     },
     {
       "bytes": 2964,
@@ -542,6 +557,11 @@
       "sha256": "0b377f2613bee736d63d5144aa7d5aa142e2eb256138ca27134b86d954ab3149"
     },
     {
+      "bytes": 5803,
+      "path": "examples/21_goal_rounds.py",
+      "sha256": "d19e682122c14e9e2f87bdc19992112e3a105e4585b9ba13c002ea9aeed88dd1"
+    },
+    {
       "bytes": 4577,
       "path": "examples/extensions/mcp_reference_pack.py",
       "sha256": "251d84664d562c6147d04ec266a6ec0a3a6e2a259d989e5a255da5397182d506"
@@ -564,7 +584,7 @@
     {
       "bytes": 3181,
       "path": "pyproject.toml",
-      "sha256": "b996639a3fee4d86f8269838a3548a7dc76bcb78dc0e090c80900789e4ac0c67"
+      "sha256": "dc5b098ed9e9aea1a87275137dd6c4fe6203ca22a0e3bca5ff54c91a7f66e46d"
     },
     {
       "bytes": 13763,
@@ -642,9 +662,9 @@
       "sha256": "8ba09832d5c09963dc4a7e5d0f65d12b2b522977250d30ccfe2e9334ede4ac39"
     },
     {
-      "bytes": 1913,
+      "bytes": 2000,
       "path": "src/yanxu_harness/__init__.py",
-      "sha256": "310db8f254f5bb144ebf244bedbcfc95c67ed3373bec7b39d9760a42032de08c"
+      "sha256": "ba0c0b0761f84145173a86255ff5ca47cc904a89a08f12d5a4010d16314e4295"
     },
     {
       "bytes": 4033,
@@ -965,6 +985,46 @@
       "bytes": 18412,
       "path": "src/yanxu_harness/extensions/types.py",
       "sha256": "8a89d55f2522e27a83a881261f4ae2a34da752b88ec42e35032a8b1531450f5a"
+    },
+    {
+      "bytes": 2776,
+      "path": "src/yanxu_harness/goals/__init__.py",
+      "sha256": "070e3c54f0092b5e0f9061da0c01fc03f3f922f187022ae05c49441f76bf8c4f"
+    },
+    {
+      "bytes": 17999,
+      "path": "src/yanxu_harness/goals/driver.py",
+      "sha256": "1744b81d59760d7d9ee4e6018ddd70d334384761a146aba576a6123fc6335e86"
+    },
+    {
+      "bytes": 2253,
+      "path": "src/yanxu_harness/goals/policy.py",
+      "sha256": "aeb1467472281444f8917b75f8836276a4dd44974b9f6c117260d4aa24428295"
+    },
+    {
+      "bytes": 3754,
+      "path": "src/yanxu_harness/goals/ports.py",
+      "sha256": "3a0acc5c25475c0b45f9cd71647704093e84c201deed25e2ce6336b3f6631a2f"
+    },
+    {
+      "bytes": 18556,
+      "path": "src/yanxu_harness/goals/service.py",
+      "sha256": "3ae8ad8f2887ac31ba33aff6da316512c6b7703096d90f57a5a105ea5b585d30"
+    },
+    {
+      "bytes": 31123,
+      "path": "src/yanxu_harness/goals/storage.py",
+      "sha256": "6f2b45a5fb51074fc197efda30663996e884605e49ea604ebcc7e9a71fab5a01"
+    },
+    {
+      "bytes": 13775,
+      "path": "src/yanxu_harness/goals/tools.py",
+      "sha256": "412e81e13bf020d43668f64ada674e58c50331defa50e55c335d20da780d2f14"
+    },
+    {
+      "bytes": 33524,
+      "path": "src/yanxu_harness/goals/types.py",
+      "sha256": "d0271a3f45e5acddb462b9068813f7e9afa94d698205ade0b82897febb403d20"
     },
     {
       "bytes": 325,
@@ -1504,7 +1564,7 @@
     {
       "bytes": 3037,
       "path": "tests/extensions/test_e3_compat.py",
-      "sha256": "3c3b9dee8279fd8b4ae915e1ebc070d8771387bb8206d735adf5aa1bea105916"
+      "sha256": "48b07fb0964516a4d25127feefbe9e5d69df7390f437ca49353a884f2cd2ad43"
     },
     {
       "bytes": 5581,
@@ -1777,6 +1837,11 @@
       "sha256": "fc8dfd9448430dc8946fb0af88300bc7acad8267dc9860fe821444432638651e"
     },
     {
+      "bytes": 1463,
+      "path": "tests/test_examples_goals.py",
+      "sha256": "1b99e7dd33c60f0b369709ebfb19c321cb1b6454b81dc4810e84423723c5d8c6"
+    },
+    {
       "bytes": 2443,
       "path": "tests/test_examples_partial_recovery.py",
       "sha256": "2217c8d8a41b93fde265d6e3c1648b28e342b6d6261392c34b73342e95bfa6c6"
@@ -1790,6 +1855,36 @@
       "bytes": 3534,
       "path": "tests/test_examples_tasks.py",
       "sha256": "70ac65db8b70a4305556b3e5b15060e00b2d66e06aa567f223dca50434230ef1"
+    },
+    {
+      "bytes": 8069,
+      "path": "tests/test_goals_contract.py",
+      "sha256": "e29062a82b6d590710f78e20d70bef50e9ba543a034b16cffa06486e2899d39b"
+    },
+    {
+      "bytes": 9614,
+      "path": "tests/test_goals_driver.py",
+      "sha256": "ea58b8f7d18210143e6f3c70c0db287ce0674a7fea2143e7e6652643b1f0909a"
+    },
+    {
+      "bytes": 4242,
+      "path": "tests/test_goals_recovery.py",
+      "sha256": "b12257713ab74dbdfe0caed70b93a72d5332b852c3833d9a3852f02e47020b65"
+    },
+    {
+      "bytes": 11442,
+      "path": "tests/test_goals_service.py",
+      "sha256": "ff6914b3fa17307992cb2906f9fe4ecd004f96b408f68b40a2c80718ea6afc23"
+    },
+    {
+      "bytes": 11799,
+      "path": "tests/test_goals_store.py",
+      "sha256": "b79defa028c0741c28d4b93d9e4bb061be0b4dbb7ee64115cc7bbbe6ac86be57"
+    },
+    {
+      "bytes": 7634,
+      "path": "tests/test_goals_tools.py",
+      "sha256": "90e3e409e036ea8c5cedbbeafb47ac8d8c75eb2b65428c1737c1ed485e832f88"
     },
     {
       "bytes": 9063,
@@ -1842,9 +1937,9 @@
       "sha256": "7f6cc202516f564c9a95b074a500ad2675c117fc96a5f89d40272f7659649d92"
     },
     {
-      "bytes": 11042,
+      "bytes": 11821,
       "path": "tests/test_public_api.py",
-      "sha256": "42cb311a5cf5337fc266cf4a0ef03ffdfe609ef499a546d849d84c558747f1ce"
+      "sha256": "8f57a877ee04963b83aceccacf90152bd8293c8e982e10e4e011f89812a2dec1"
     },
     {
       "bytes": 3142,
@@ -2070,6 +2165,6 @@
   "imported_from": "packages/agent-harness in the host repository (initial import commit 321ef4f)",
   "package": "yanxu-harness",
   "status": "local candidate, unpublished",
-  "total_bytes": 7028228,
-  "version": "0.5.0a1"
+  "total_bytes": 7280271,
+  "version": "0.6.0a1"
 }

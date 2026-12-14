@@ -15,6 +15,7 @@ tree:
 * :mod:`yanxu_harness.providers` — the provider port and configuration,
 * :mod:`yanxu_harness.tasks` — durable input, local scheduling and shared budgets,
 * :mod:`yanxu_harness.plans` — approved DAGs, execution bindings and acceptance,
+* :mod:`yanxu_harness.goals` — one durable objective per session and bounded rounds,
 * :mod:`yanxu_harness.diagnostics` — read-only execution and task reports,
 * :mod:`yanxu_harness.evals` — offline execution evaluation.
 * :mod:`yanxu_harness.extensions` — explicit extension manifests and deployments.
@@ -33,4 +34,4 @@ __all__ = ["__version__"]
 
 #: The distribution version. Kept in sync with ``pyproject.toml``; the wheel is
 #: the authority once installed, so nothing here reads the host's VERSION file.
-__version__ = "0.5.0a1"
+__version__ = "0.6.0a1"

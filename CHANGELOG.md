@@ -5,6 +5,30 @@ breaking changes are allowed between versions, and **persistent formats still
 require a migration or an explicit refusal** — an alpha is not a licence to drop
 a user's existing session (see `docs/contract.md` and `docs/recovery.md`).
 
+## 0.6.0a1 — session goals and bounded rounds (2026-12-14)
+
+* Optional `yanxu_harness.goals`: one durable objective per
+  `(namespace, session_id)` with `active/paused/completed/blocked/cancelled`
+  states, control-version CAS, idempotent request stamps and an append-only audit
+  trail. `completed`/`cancelled` are terminal; `blocked` is resumable only by a
+  trusted host action.
+* A bounded round driver. Each round is one existing `Harness.start` invocation —
+  no second model loop, no background daemon and no second operation ledger.
+  `begin_round` commits before dispatch; `settle_round` accepts only terminal run
+  statuses; a suspended or missing run keeps the round open and stops the driver.
+* `MemoryGoalStore` and `SqliteGoalStore` with an independent schema version,
+  request deduplication, live-goal uniqueness, read-only refusal and unknown
+  version refusal. A host can implement the `GoalStore` port instead.
+* Reference `create_goal` / `get_goal` / `update_goal` tools with previews,
+  `WRITE`/`READ` effects, identity taken from `RunContext`, and refusals returned
+  as explicit `FAILED` results instead of `UNKNOWN`. `GoalControlPolicy` is a
+  reference wrapper that relaxes only goal-control tools.
+* Offline two-round example (`examples/21_goal_rounds.py`) through the real
+  harness, gateway, receipts and SQLite store; focused contract, store, service,
+  tool, driver and crash-recovery tests.
+* No change to the existing Run/Task/Plan persistence formats; deployments that
+  do not import `yanxu_harness.goals` keep the previous behaviour.
+
 ## 0.5.0a1 — governed Plans, shared budgets and Step context (2026-10-30)
 
 * Optional immutable, revisioned Plan/DAG definitions with trusted approvals,

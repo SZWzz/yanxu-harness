@@ -1,5 +1,22 @@
 # Verification record
 
+## 0.6.0a1 release-candidate validation (2026-12-14)
+
+Source-checkout candidate on `main`; this is not a published-artifact claim. The
+GitHub release workflow rebuilds from the tag, and its artifacts are recorded in
+[the release record](release-0.6.0a1.zh-CN.md) once it runs.
+
+| Check | Command | Observed |
+| --- | --- | --- |
+| Complete source suite | `.venv/bin/python -m pytest -q tests` | **1852 passed, 22 skipped in 113.56s**, exit 0 |
+| Offline CI (install, tests, import fence, wheel/sdist outside tree, docs, provenance) | `.venv/bin/python scripts/ci_check.py --offline --wheelhouse build-wheelhouse` | **6 steps, failed: none** |
+| Release verifier | `.venv/bin/python scripts/verify_release.py --offline --wheelhouse build-wheelhouse --out build/release-0.6.0a1` | wheel and sdist installed outside the tree; sdist suite **1925 passed, 30 skipped**; examples 01–21 OK |
+| Goals contract group | `tests/test_goals_contract.py` … `tests/test_examples_goals.py` | **56 passed** |
+
+The source suite and the release verifier use scripted providers. No real or paid model
+provider was called. Python 3.10/3.11 and other operating systems are not covered by this
+local record; the GitHub matrix is awaited.
+
 ## 0.5.0a1 release validation (2026-10-30)
 
 Release source/tag: `c6f8dca24b435c3ee7bab5802c3b1a02b7b0f712` / `v0.5.0a1`.
@@ -21,6 +38,26 @@ passed with SDK 2.3.0. No real or paid model provider was called.
 The [release record](release-0.5.0a1.zh-CN.md) retains artifact identities, migration rules
 and the initial stale-version test failure. The older entries below retain their own source,
 platform and validation scope.
+
+## Goals candidate — G1–G6 (2026-12-14)
+
+Source-checkout result on `main`, before the `0.6.0a1` version bump and before any
+published artifact. Environment: macOS arm64, CPython 3.12.13, repository `.venv`.
+This is not a complete-suite or installed-artifact claim; the release gate is recorded
+separately once it runs.
+
+| Check | Command | Observed |
+| --- | --- | --- |
+| Goal values, stores, service, tools, driver, recovery and offline example | `.venv/bin/python -m pytest -q tests/test_goals_contract.py tests/test_goals_store.py tests/test_goals_service.py tests/test_goals_tools.py tests/test_goals_driver.py tests/test_goals_recovery.py tests/test_examples_goals.py` | **56 passed in 0.72s**, exit 0 |
+
+The recovery case starts a real child interpreter, writes a goal and an open round,
+exits with `os._exit(9)`, then re-opens the SQLite store. The parent proves the round is
+still `started`, refuses to redispatch the missing run (`round_unresolved`), abandons it
+explicitly, and only then starts round 2. The example runs two rounds through the real
+`DefaultHarness`, `ToolGateway` and `RecordingExecutionBackend` with a scripted model.
+`tests/test_goals_contract.py` covers the pure state machine; `tests/test_goals_store.py`
+runs one shared contract against `MemoryGoalStore` and `SqliteGoalStore`, including
+read-only and unknown-schema refusal.
 
 ## Plan/DAG development candidate — P0.4 (2026-10-24)
 

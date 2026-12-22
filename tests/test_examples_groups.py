@@ -6,19 +6,22 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
-from package_paths import PACKAGE_ROOT
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_group_topologies_example_runs_offline() -> None:
     env = os.environ.copy()
-    python_path = [str(PACKAGE_ROOT / "src"), str(PACKAGE_ROOT / "examples")]
+    python_path = [str(ROOT / "examples")]
+    if (ROOT / "src").is_dir():
+        python_path.insert(0, str(ROOT / "src"))
     if env.get("PYTHONPATH"):
         python_path.append(env["PYTHONPATH"])
     env["PYTHONPATH"] = os.pathsep.join(python_path)
     result = subprocess.run(
-        [sys.executable, str(PACKAGE_ROOT / "examples" / "23_group_topologies.py")],
-        cwd=PACKAGE_ROOT,
+        [sys.executable, str(ROOT / "examples" / "23_group_topologies.py")],
+        cwd=ROOT,
         env=env,
         capture_output=True,
         text=True,

@@ -1927,9 +1927,9 @@
       "sha256": "1b99e7dd33c60f0b369709ebfb19c321cb1b6454b81dc4810e84423723c5d8c6"
     },
     {
-      "bytes": 1347,
+      "bytes": 1406,
       "path": "tests/test_examples_groups.py",
-      "sha256": "37a141382b929fecc71875efb2d6fbbda2198d3243afe75e61053a5a018963a7"
+      "sha256": "fb85f895b895fce17e23532124e4478f908ba41a69f57642176634f5b200753e"
     },
     {
       "bytes": 2443,
@@ -1937,9 +1937,9 @@
       "sha256": "2217c8d8a41b93fde265d6e3c1648b28e342b6d6261392c34b73342e95bfa6c6"
     },
     {
-      "bytes": 1277,
+      "bytes": 1336,
       "path": "tests/test_examples_peer_mailbox.py",
-      "sha256": "f91d4e35ff0b65928a26fa565039ec70c62e3f2d133cd4382274f88756aeb94d"
+      "sha256": "f19ef55f7517765bf2c3abb543bcbf894bbccda05cb60ed7d55855983f128904"
     },
     {
       "bytes": 7285,
@@ -2275,6 +2275,6 @@
   "imported_from": "packages/agent-harness in the host repository (initial import commit 321ef4f)",
   "package": "yanxu-harness",
   "status": "local candidate, unpublished",
-  "total_bytes": 7648657,
+  "total_bytes": 7648775,
   "version": "0.8.0a1"
 }

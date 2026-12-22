@@ -804,3 +804,13 @@ Focused verification mapped to the new `0.7.0a1` primitives:
 | P1-8 strict `_require_version` in `tasks/types.py` (refuses `None`, `bool`, non-int) | `tests/test_tasks_contract.py` |
 | P2-12 `ActorViewProjector` refuses dropping system/instructions fragments unless `allow_drop_instructions=True`; example regression test | `tests/test_context_compartments.py`, `tests/test_examples_peer_mailbox.py` |
 
+## 0.8.0a1 — dynamic groups, ACTOR budgets, multi-depth trees and multi-agent evals
+
+| Area | Tests |
+| --- | --- |
+| `ActorProfile`, `TurnCircuitBreaker`, `RoundRobin`, `Router`, `FanoutGather` (stale-round rejection), `Handoff` | `tests/test_groups_topologies.py` |
+| `GroupStore` (memory + attached SQLite), `GroupDriver`, `GroupController` (`pause/resume/inject/rewind`), unattached/version refusal | `tests/test_groups_store_and_driver.py` |
+| `BudgetOwnerKind.ACTOR` & multi-depth (`max_depth=3`) cycle, tool/budget ceiling, deadline tightening, recursive cancellation | `tests/test_groups_store_and_driver.py`, `tests/test_tasks_children.py`, `tests/test_tasks_budgets.py` |
+| Multi-agent offline eval probes (leak rate, handoff integrity, deadlock/ping-pong, replay) | `tests/test_evals_multi_agent.py` |
+| Offline end-to-end example | `tests/test_examples_groups.py` |
+

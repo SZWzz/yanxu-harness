@@ -1,8 +1,13 @@
 # Supported versions and dependencies
 
-> Status: **public alpha candidate, `0.7.0a2`** (2026-12-22; latest published PyPI release: `0.6.0a1`, 2026-12-14).
+> Status: **public alpha candidate, `0.8.0a1`** (2026-12-22; latest published PyPI release: `0.6.0a1`, 2026-12-14).
 > This file distinguishes declared compatibility from actual
 > execution evidence; alpha APIs and persistence formats may change.
+
+The `0.8.0a1` candidate adds `yanxu_harness.groups` (four pure topologies,
+composition-based `SqliteGroupStore.attach`, `ActorProfile`, `TurnCircuitBreaker`,
+`GroupDriver`, and `GroupController` interventions), `BudgetOwnerKind.ACTOR`,
+multi-depth child tree governance, and offline multi-agent eval probes.
 
 The `0.7.0a2` candidate hardens the multi-agent message and view foundation
 introduced in `0.7.0a1` (causal Event v2 persistence, cross-namespace peer guards,

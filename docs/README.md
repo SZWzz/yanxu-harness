@@ -1,6 +1,6 @@
 # Documentation / 文档索引
 
-Current source candidate / 当前源码候选：**`0.7.0a2` · multi-agent message & view foundation**（未发布 PyPI）。Latest published PyPI release / 最新已发布：**`0.6.0a1` · public alpha**，见[发行记录](release-0.6.0a1.zh-CN.md)。已发布 `0.5.0a1` 的证据保留在[原发行记录](release-0.5.0a1.zh-CN.md)，不替代本次发行验证。
+Current source candidate / 当前源码候选：**`0.8.0a1` · dynamic multi-agent groups & evals**（未发布 PyPI）。Latest published PyPI release / 最新已发布：**`0.6.0a1` · public alpha**，见[发行记录](release-0.6.0a1.zh-CN.md)。已发布 `0.5.0a1` 的证据保留在[原发行记录](release-0.5.0a1.zh-CN.md)，不替代本次发行验证。
 
 ## Start here / 从这里开始
 
@@ -14,7 +14,7 @@ Current source candidate / 当前源码候选：**`0.7.0a2` · multi-agent messa
 | Assemble extension packs / 装配扩展包 | [扩展开发指南](extensions.zh-CN.md) · [ADR](extensions-adr.zh-CN.md) · [tools/skills 示例](../examples/13_extension_tools_skills.py) · [MCP 恢复示例](../examples/14_extension_mcp_recovery.py) |
 | Inspect runs and tasks / 查看运行与任务 | [诊断事实说明](diagnostics-facts.zh-CN.md) · [关联时间线与指标](diagnostics-timeline.zh-CN.md) · [运行报告](samples/partial-recovery-report.md) · [任务报告](samples/task-diagnostics.md) · [离线评测](samples/evals/README.md) |
 | Drive one session goal / 推进会话目标 | [Goal 控制面契约](goals-contract.zh-CN.md) · [离线示例](../examples/21_goal_rounds.py) |
-| Multi-agent runtime foundation / 多 Agent 运行时地基 | [通用多 Agent 演进路线图](multi-agent-roadmap.zh-CN.md) · [离线示例](../examples/22_peer_mailbox_compartments.py) |
+| Multi-agent runtime foundation / 多 Agent 运行时地基 | [通用多 Agent 演进路线图](multi-agent-roadmap.zh-CN.md) · [0.8.0a1 详细开发计划](groups-0.8-implementation-plan.zh-CN.md) · [离线示例](../examples/22_peer_mailbox_compartments.py) |
 
 Most integration contracts are in English. Detailed architecture, MCP and task guides are currently in Chinese.
 多数接入契约使用英文；详细架构、MCP 与任务指南目前使用中文。

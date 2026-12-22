@@ -56,6 +56,7 @@ __all__ = [
     "BudgetLimitMode",
     "BudgetOwnerKind",
     "BudgetOwnerRef",
+    "actor_budget_owner",
     "BudgetPolicyChangeRecord",
     "BudgetPolicySnapshot",
     "BudgetScopeCoverage",
@@ -154,6 +155,14 @@ class BudgetOwnerKind(str, Enum):
     TASK_ROOT = "task_root"
     PLAN = "plan"
     TASK_GRANT = "task_grant"
+    ACTOR = "actor"
+
+
+def actor_budget_owner(namespace: str, group_id: str, actor_id: str) -> "BudgetOwnerRef":
+    """Canonical budget owner reference for one actor inside a group."""
+    _budget_text(group_id, "budget actor group_id")
+    _budget_text(actor_id, "budget actor_id")
+    return BudgetOwnerRef(BudgetOwnerKind.ACTOR, namespace, f"{group_id}:{actor_id}")
 
 
 @dataclass(frozen=True)
@@ -168,7 +177,9 @@ class BudgetOwnerRef:
         try:
             kind = BudgetOwnerKind(self.kind)
         except (TypeError, ValueError) as exc:
-            raise ContractError("budget owner kind must be task_root, plan, or task_grant") from exc
+            raise ContractError(
+                "budget owner kind must be task_root, plan, task_grant, or actor"
+            ) from exc
         object.__setattr__(self, "kind", kind)
         _budget_text(self.namespace, "budget owner namespace")
         _budget_text(self.owner_id, "budget owner id")

@@ -46,6 +46,16 @@ from .commands import (
     run_command,
 )
 from .compare import compare_reports
+from .multi_agent import (
+    DeadlockFinding,
+    HandoffIntegrityReport,
+    ReplayComparison,
+    ScopeLeakProbeReport,
+    check_handoff_context_integrity,
+    compare_multi_agent_replay,
+    detect_deadlock_or_ping_pong,
+    run_scope_leak_probe,
+)
 from .runner import EvalSuiteResult, run_case, run_suite
 from .types import (
     EVAL_SCHEMA_VERSION,
@@ -73,6 +83,14 @@ __all__ = [
     "CommandResult",
     "DEFAULT_COMMAND_POLICY",
     "compare_reports",
+    "DeadlockFinding",
+    "HandoffIntegrityReport",
+    "ReplayComparison",
+    "ScopeLeakProbeReport",
+    "check_handoff_context_integrity",
+    "compare_multi_agent_replay",
+    "detect_deadlock_or_ping_pong",
+    "run_scope_leak_probe",
     "descendant_cleanup_capability",
     "run_command",
     "EVAL_SCHEMA_VERSION",

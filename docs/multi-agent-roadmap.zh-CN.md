@@ -26,6 +26,8 @@
 
 ### `0.8.0-alpha` — 动态协作拓扑、异构配置与防泄露评测（后续迭代）
 
+完整设计、契约、持久化 Schema、M0–M6 批次与验收门禁见 [0.8.0a1 详细开发计划](groups-0.8-implementation-plan.zh-CN.md)。
+
 对应原语 #2（动态协作拓扑引擎）、#5（异构 `AgentSpec` 与按 Actor 细粒度预算）与 #6 的 Group 级介入和评测套件：
 
 1. **动态协作拓扑引擎（计划新增 `yanxu_harness.groups`）**

@@ -562,7 +562,58 @@ class ChildCoordinator:
                 SpawnRefusal.CANCELLED_FIRST,
                 "a cancellation was requested before this spawn committed",
             )
+        # Multi-depth governance: detect ancestor cycles and keep delegation monotonically bounded.
+        ancestor_id = parent.task_id
+        seen_ancestors: set[str] = set()
+        while ancestor_id:
+            if ancestor_id == request.child_task_id:
+                raise ChildRefused(
+                    SpawnRefusal.IDENTITY_MISMATCH,
+                    f"spawn cycle detected: {request.child_task_id!r} is an ancestor of "
+                    f"{parent.task_id!r}",
+                )
+            if ancestor_id in seen_ancestors:
+                raise ChildRefused(
+                    SpawnRefusal.IDENTITY_MISMATCH,
+                    f"existing parent cycle detected at {ancestor_id!r}",
+                )
+            seen_ancestors.add(ancestor_id)
+            anc = await self._control.read_task(ancestor_id)
+            if anc is None:
+                break
+            ancestor_id = anc.parent_task_id
+
+        parent_auth: ChildAuthorization | None = None
+        if parent.depth >= 1:
+            parent_relation = await self._control.read_child_of(parent.task_id)
+            if parent_relation is not None:
+                parent_auth = await self._authorization_for(parent_relation)
         authorization = self.authorize(request, parent)
+        if parent_auth is not None:
+            if parent_auth.tools:
+                widened = [tool for tool in authorization.tools if tool not in parent_auth.tools]
+                if widened:
+                    raise ChildRefused(
+                        SpawnRefusal.NOT_PERMITTED,
+                        f"grandchild cannot widen parent tools {widened}",
+                    )
+            if (
+                parent_auth.budget_amount > 0
+                and authorization.budget_unit == parent_auth.budget_unit
+                and authorization.budget_amount > parent_auth.budget_amount
+            ):
+                raise ChildRefused(
+                    SpawnRefusal.BUDGET_REFUSED,
+                    f"grandchild budget {authorization.budget_amount} exceeds parent grant "
+                    f"{parent_auth.budget_amount}",
+                )
+        effective_deadline = request.deadline_at
+        if parent.deadline_at is not None:
+            effective_deadline = (
+                parent.deadline_at
+                if effective_deadline is None
+                else min(float(effective_deadline), float(parent.deadline_at))
+            )
         spec = SpawnSpec(
             namespace=parent.namespace,
             session_id=parent.session_id,
@@ -572,7 +623,7 @@ class ChildCoordinator:
             spawn_identity=request.spawn_identity,
             initial_input=request.initial_input.to_record(),
             authorization=authorization.to_record(),
-            deadline_at=request.deadline_at,
+            deadline_at=effective_deadline,
             priority=request.priority,
             operation_id=request.operation_id,
         )
@@ -650,7 +701,7 @@ class ChildCoordinator:
             profile=authorization.profile,
             workspace_ref=authorization.workspace_ref,
             created_at=now,
-            deadline_at=request.deadline_at,
+            deadline_at=effective_deadline,
         )
         reservation = None
         limit = None
@@ -1105,80 +1156,99 @@ class ChildCoordinator:
     async def settle_children_on_parent_stop(
         self, parent_task_id: str, *, reason: str = ""
     ) -> tuple[TaskRecord, ...]:
-        """Record the cancellation intent for a stopped parent's active children.
+        """Record the cancellation intent for a stopped parent's active descendants.
 
         Used when a parent ends failed/cancelled/usage_limited: its own stop must not leave its
-        children running unattended. The intent is persisted first, so a crash mid-propagation
-        leaves a durable request; a child whose worker is live is only *asked* to stop (its run
-        lease decides who may commit), and no unknown effect is rewritten as never having happened
-        (plan §10.4, RF-A3).
+        children (or grandchildren at depth >= 2) running unattended.
         """
         now = self._clock()
         reason = reason or "the parent stopped before its children"
         affected: list[TaskRecord] = []
-        for relation in await self._control.read_children(parent_task_id):
-            child = await self._control.read_task(relation.child_task_id)
-            if child is None or child.is_terminal:
-                continue
-            if child.cancel_requested_at is None:
-                child = await self._control.save_task(
-                    child.request_cancel(at=now), expected_status=child.status
-                )
-            if child.status in {TaskStatus.QUEUED, TaskStatus.WAITING}:
-                # The child never dispatched, so completing it as cancelled is provable and its
-                # grant may be released.
-                await self.complete_child(
-                    child.task_id, outcome=ChildOutcome.CANCELLED, reason=reason
-                )
-                affected.append(await self._control.read_task(child.task_id) or child)
-            else:
-                affected.append(child)
+        idle_states = {
+            TaskStatus.QUEUED,
+            TaskStatus.WAITING,
+            TaskStatus.WAITING_MESSAGE,
+            TaskStatus.PAUSED,
+        }
+        visited: set[str] = {parent_task_id}
+
+        async def _walk(current_parent_id: str) -> None:
+            for relation in await self._control.read_children(current_parent_id):
+                if relation.child_task_id in visited:
+                    continue
+                visited.add(relation.child_task_id)
+                child = await self._control.read_task(relation.child_task_id)
+                if child is None:
+                    continue
+                if not child.is_terminal:
+                    if child.cancel_requested_at is None:
+                        child = await self._control.save_task(
+                            child.request_cancel(at=now), expected_status=child.status
+                        )
+                    if child.status in idle_states:
+                        await self.complete_child(
+                            child.task_id, outcome=ChildOutcome.CANCELLED, reason=reason
+                        )
+                        affected.append(await self._control.read_task(child.task_id) or child)
+                    else:
+                        affected.append(child)
+                await _walk(child.task_id)
+
+        await _walk(parent_task_id)
         return tuple(affected)
 
     async def cancel_subtree(
         self, task_id: str, *, reason: str = "", settle: bool = True
     ) -> tuple[TaskRecord, ...]:
-        """Persist the cancellation intent, then settle what can be settled without a driver.
-
-        The intent is written before anything is stopped, so a crash mid-propagation leaves a
-        durable request rather than children that quietly kept running. A child whose worker is
-        live is only *asked* to stop: the worker's run lease decides who may commit. No child is
-        deleted and no unknown effect is rewritten as never having happened (plan §10.4).
-        """
+        """Persist the cancellation intent recursively down the tree and settle idle nodes."""
         now = self._clock()
         task = await self._control.read_task(task_id)
         if task is None:
             raise ChildRefused(SpawnRefusal.UNKNOWN_CHILD, f"no task {task_id!r}")
         affected: list[TaskRecord] = []
+        idle_states = {
+            TaskStatus.QUEUED,
+            TaskStatus.WAITING,
+            TaskStatus.WAITING_MESSAGE,
+            TaskStatus.PAUSED,
+        }
         if not task.is_terminal:
             updated = task
             if updated.cancel_requested_at is None:
                 updated = updated.request_cancel(at=now)
                 updated = await self._control.save_task(updated, expected_status=task.status)
                 affected.append(updated)
-            if settle and updated.status in {TaskStatus.QUEUED, TaskStatus.WAITING}:
+            if settle and updated.status in idle_states:
                 affected.append(await self._settle_queued_cancel(updated, at=now))
-        for relation in await self._control.read_children(task_id):
-            child = await self._control.read_task(relation.child_task_id)
-            if child is None or child.is_terminal:
-                continue
-            if child.cancel_requested_at is None:
-                child = await self._control.save_task(
-                    child.request_cancel(at=now), expected_status=child.status
-                )
-            if settle and child.status in {TaskStatus.QUEUED, TaskStatus.WAITING}:
-                # The child never dispatched, so completing it as cancelled is provable and its
-                # grant may be released.
-                await self.complete_child(
-                    child.task_id,
-                    outcome=ChildOutcome.CANCELLED,
-                    reason=reason or "the parent subtree was cancelled",
-                )
-                affected.append(
-                    await self._control.read_task(child.task_id) or child
-                )
-            else:
-                affected.append(child)
+        visited: set[str] = {task_id}
+
+        async def _walk(current_parent_id: str) -> None:
+            for relation in await self._control.read_children(current_parent_id):
+                if relation.child_task_id in visited:
+                    continue
+                visited.add(relation.child_task_id)
+                child = await self._control.read_task(relation.child_task_id)
+                if child is None:
+                    continue
+                if not child.is_terminal:
+                    if child.cancel_requested_at is None:
+                        child = await self._control.save_task(
+                            child.request_cancel(at=now), expected_status=child.status
+                        )
+                    if settle and child.status in idle_states:
+                        await self.complete_child(
+                            child.task_id,
+                            outcome=ChildOutcome.CANCELLED,
+                            reason=reason or "the parent subtree was cancelled",
+                        )
+                        affected.append(
+                            await self._control.read_task(child.task_id) or child
+                        )
+                    else:
+                        affected.append(child)
+                await _walk(child.task_id)
+
+        await _walk(task_id)
         return tuple(affected)
 
     async def _settle_queued_cancel(self, task: TaskRecord, *, at: float) -> TaskRecord:

@@ -5,6 +5,37 @@ breaking changes are allowed between versions, and **persistent formats still
 require a migration or an explicit refusal** — an alpha is not a licence to drop
 a user's existing session (see `docs/contract.md` and `docs/recovery.md`).
 
+## 0.8.0a1 — dynamic groups, ACTOR budgets, multi-depth trees and multi-agent evals (2026-12-22)
+
+* New optional subpackage `yanxu_harness.groups`:
+  * Pure deterministic topologies (`CoordinationTopology`): `RoundRobinTopology`,
+    `RouterTopology`, `FanoutGatherTopology` (round-tagged barrier rejecting stale
+    outcomes), and `HandoffTopology` (bounded handoffs with durable
+    `HandoffReceipt`).
+  * Declarative `ActorProfile` (credential refusal, `intersect_tools` never
+    widening host deployment, `profile.digest`) and durable `TurnCircuitBreaker`
+    (total turns, per-actor turns, consecutive same actor, ping-pong cycles).
+  * Composition-based `GroupStore` (`MemoryGroupStore` and `SqliteGroupStore`
+    standalone or `.attach(control_store)` without adding a fifth mixin to
+    `SqliteControlStore`), independent `GROUP_STORE_SCHEMA_VERSION = 1`, CAS
+    `control_version`, read-only safety, and unknown-version refusal.
+  * `GroupDriver` (single-transaction commit of snapshot, turn, handoff receipt,
+    and peer-message wake when attached; loud refusal for unattached separate
+    SQLite databases) and `GroupController` (`pause_actor`, `resume_actor`,
+    `inject_moderator_message`, and `rewind_to_turn` with explicit
+    `external_effects_not_reverted=True`).
+* `tasks/budgets.py`: adds `BudgetOwnerKind.ACTOR` and `actor_budget_owner()`.
+* `tasks/children.py`: hardens `max_depth >= 2` governance with ancestor cycle
+  detection, monotonic tool/budget ceiling checks against the parent's committed
+  `ChildAuthorization`, monotonic `deadline_at` tightening, and recursive
+  `cancel_subtree` / `settle_children_on_parent_stop` across `WAITING_MESSAGE`
+  and `PAUSED` descendants.
+* `evals/multi_agent.py`: adds offline probes `run_scope_leak_probe`,
+  `check_handoff_context_integrity`, `detect_deadlock_or_ping_pong`, and
+  `compare_multi_agent_replay`.
+* Offline example `examples/23_group_topologies.py` and regression test
+  `tests/test_examples_groups.py`.
+
 ## 0.7.0a2 — multi-agent hardening: P0–P2 fixes (2026-12-22)
 
 * **P0-1 (cross-namespace isolation)**: `register_actor` and `post_peer_message`

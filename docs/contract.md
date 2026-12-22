@@ -1,4 +1,4 @@
-# Public contract (0.7.0a2)
+# Public contract (0.8.0a1)
 
 This document is the authority for what `yanxu_harness` promises. If code and
 this file disagree, one of them is a defect; the tests in `../tests/` decide
@@ -8,8 +8,8 @@ which.
 
 Public alpha. The source lives at
 <https://github.com/SZWzz/yanxu-harness>; the distribution name is `yanxu-harness`
-and the import name is `yanxu_harness`. The source tree candidate is `0.7.0a2`
-(latest published PyPI release: `0.6.0a1`). `0.7.0a2` means what it says: the
+and the import name is `yanxu_harness`. The source tree candidate is `0.8.0a1`
+(latest published PyPI release: `0.6.0a1`). `0.8.0a1` means what it says: the
 *shape* of the public API is deliberate and tested, and it may still change between
 alpha releases, with the change recorded in the changelog. The end-to-end chain this
 alpha is built for — task → tool call → preview → pause → process exit → new process
@@ -36,6 +36,8 @@ Implemented and tested in this release:
 | Extension manifests, atomic assembly and revocation | `src/yanxu_harness/extensions/` |
 | Decisions | `src/yanxu_harness/decisions/router.py` |
 | Context budget/projection/summary/compartments | `src/yanxu_harness/context/policy.py`, `src/yanxu_harness/context/compartments.py` |
+| Dynamic multi-agent groups (composed store) | `src/yanxu_harness/groups/` |
+| Multi-agent offline eval probes | `src/yanxu_harness/evals/multi_agent.py` |
 | Multi-agent peer mailbox (opt-in `enable_peer_messaging`) | `src/yanxu_harness/tasks/peer_store.py`, `src/yanxu_harness/tasks/ports.py`, `src/yanxu_harness/tasks/types.py` |
 | Cross-compartment isolation fixtures | `src/yanxu_harness/testing/isolation.py` |
 | Persistence ports + volatile store | `src/yanxu_harness/storage/ports.py`, `src/yanxu_harness/storage/memory.py` |

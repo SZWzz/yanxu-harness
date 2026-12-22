@@ -102,6 +102,7 @@ PUBLIC_SURFACE: dict[str, tuple[str, ...]] = {
         "TypedBudgetReservation",
         "TypedBudgetStore",
         "TypedBudgetUsage",
+        "actor_budget_owner",
         "require_peer_messaging",
         "snapshot_from_task_budget",
     ),
@@ -296,6 +297,45 @@ PUBLIC_SURFACE: dict[str, tuple[str, ...]] = {
         "SqliteGoalStore",
         "goal_definitions",
     ),
+    "yanxu_harness.groups": (
+        "GROUP_SCHEMA_VERSION",
+        "GROUP_STORE_SCHEMA_VERSION",
+        "ActorProfile",
+        "CoordinationTopology",
+        "FanoutGatherTopology",
+        "GroupController",
+        "GroupDriver",
+        "GroupSnapshot",
+        "GroupStepResult",
+        "GroupStore",
+        "GroupTurnRecord",
+        "HandoffDirective",
+        "HandoffReceipt",
+        "HandoffTopology",
+        "MemoryGroupStore",
+        "ModeratorInstruction",
+        "RewindResult",
+        "RoundRobinTopology",
+        "RouterTopology",
+        "RoutingDecision",
+        "SqliteGroupStore",
+        "TopologyKind",
+        "TopologyStep",
+        "TurnCircuitBreaker",
+        "TurnOutcome",
+        "TurnStatus",
+        "require_group_store",
+    ),
+    "yanxu_harness.evals": (
+        "DeadlockFinding",
+        "HandoffIntegrityReport",
+        "ReplayComparison",
+        "ScopeLeakProbeReport",
+        "check_handoff_context_integrity",
+        "compare_multi_agent_replay",
+        "detect_deadlock_or_ping_pong",
+        "run_scope_leak_probe",
+    ),
 }
 
 DOCUMENTS = ("README.md", "docs/contract.md", "docs/adapters.md", "docs/recovery.md", "docs/verification.md")
@@ -341,8 +381,9 @@ def test_the_public_surface_is_smaller_than_the_module_tree() -> None:
     # far smaller than the number of public module-level names in the tree.
     # The cap is a heuristic against "document everything", not a product limit.
     # It moves when a new optional module is added deliberately; goals added 21
-    # names in 0.6.0a1 and multi-agent foundation added 29 curated names in 0.7.0a.
-    assert documented < 280, f"{documented} documented names is not a curated surface"
+    # names in 0.6.0a1, multi-agent foundation added 29 in 0.7.0a, and groups +
+    # multi-agent eval probes added 36 curated names in 0.8.0a1.
+    assert documented < 300, f"{documented} documented names is not a curated surface"
 
 
 @pytest.mark.skipif(not (PACKAGE_ROOT / "docs").is_dir(), reason="文档不在这份检出里")

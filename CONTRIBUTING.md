@@ -1,6 +1,6 @@
 # Contributing
 
-> Status: **public alpha candidate, `0.7.0a2`.** Source and contributions are hosted at
+> Status: **public alpha candidate, `0.8.0a1`.** Source and contributions are hosted at
 > <https://github.com/SZWzz/yanxu-harness>.
 > APIs and persistence formats may change between alphas, with migration or
 > explicit refusal where required by the public contract.

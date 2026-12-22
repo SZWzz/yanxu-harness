@@ -5,6 +5,39 @@ breaking changes are allowed between versions, and **persistent formats still
 require a migration or an explicit refusal** — an alpha is not a licence to drop
 a user's existing session (see `docs/contract.md` and `docs/recovery.md`).
 
+## 0.7.0a1 — multi-agent message and view foundation (2026-12-22)
+
+* Causal event envelope v2 (`EVENT_SCHEMA_VERSION = 2`,
+  `SUPPORTED_EVENT_VERSIONS = (1, 2)`): adds `EventVisibility`
+  (`public / private / host_only`), optional `group_id`, `actor_id`, and
+  `causation_event_id`, `Event.to_record()` / `from_record()` with v1 backward
+  read compatibility and unknown-version refusal, and `assert_public_event()` to
+  block non-public events from entering public fanout streams. `EventEnvelope`
+  accepts the same optional causal fields while keeping v1 records compact.
+* Compartments, blackboard, scratchpad, and view projection
+  (`yanxu_harness.context.compartments`): adds `CompartmentScope`,
+  `VisibilityScope`, `VisibilityPolicy`, `BlackboardEntry`, `BlackboardStore`
+  (`InMemoryBlackboardStore` and durable `SqliteBlackboardStore` with independent
+  `BLACKBOARD_SCHEMA_VERSION = 1`, CAS `revision`, read-only safety, and unknown
+  version refusal), owner-only `PrivateScratchpad` wrapping `NoteLedger`, and
+  `ActorViewProjector` (drops hidden tool-call/result fragments atomically).
+* Cross-compartment isolation test fixtures (`yanxu_harness.testing.isolation`):
+  adds `LeakFinding`, `ScopeLeakReport`, `assert_no_scope_leak()`, and the shared
+  `check_blackboard_contract()` suite.
+* Wakeable actor lifecycle and transactional peer mailbox (`yanxu_harness.tasks`):
+  adds `TaskStatus.WAITING_MESSAGE` and `TaskStatus.PAUSED` (non-terminal, hold no
+  execution slot, preserve terminal immutability), `GroupRecord`, `ActorSpec`,
+  `MessageVisibility`, `PeerMessage`, `PeerMessagingStore`, and opt-in
+  `SqlitePeerMessagingMixin` / `MemoryPeerMessagingMixin`
+  (`enable_peer_messaging=True`, independent `PEER_STORE_SCHEMA_VERSION = 1`).
+  `post_peer_message` atomically persists the message, monotonic per-group
+  sequence, idempotency digest, per-recipient deliveries,
+  `ControlOutboxEntry(kind="peer_message")`, and `WAITING_MESSAGE -> QUEUED`
+  wake transitions so `LocalWorker` schedules woken actors without reviving
+  terminal tasks.
+* Offline example `examples/22_peer_mailbox_compartments.py` and multi-agent
+  roadmap `docs/multi-agent-roadmap.zh-CN.md` covering `0.7.0a1`–`0.9.0-alpha`.
+
 ## 0.6.0a1 — session goals and bounded rounds (2026-12-14)
 
 * Optional `yanxu_harness.goals`: one durable objective per

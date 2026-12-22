@@ -1,4 +1,4 @@
-# Public contract (0.6.0a1)
+# Public contract (0.7.0a1)
 
 This document is the authority for what `yanxu_harness` promises. If code and
 this file disagree, one of them is a defect; the tests in `../tests/` decide
@@ -24,7 +24,7 @@ Implemented and tested in this release:
 | The neutral core (the only model loop) | `src/yanxu_harness/core/`: `agent_loop.py`, `messages.py`, `types.py`, `events.py`, `stream.py`, `queues.py`, `cancellation.py`, `tool_execution.py`, `agent.py` |
 | Errors | `src/yanxu_harness/errors.py` |
 | Versioning/fingerprints | `src/yanxu_harness/versioning.py` |
-| Events | `src/yanxu_harness/events.py` |
+| Events | `src/yanxu_harness/events.py` (schema v2 with v1 backward read, causal fields, `EventVisibility`, `assert_public_event`) |
 | Run identity/authority/lifecycle | `src/yanxu_harness/runtime/context.py`, `src/yanxu_harness/runtime/harness.py` |
 | Versioned checkpoints and resume plans | `src/yanxu_harness/runtime/checkpoint.py` |
 | Tool definition/registry | `src/yanxu_harness/tools/definition.py`, `src/yanxu_harness/tools/registry.py` |
@@ -35,7 +35,9 @@ Implemented and tested in this release:
 | Skills (metadata/body/resource) | `src/yanxu_harness/skills/provider.py`, `src/yanxu_harness/skills/memory.py` |
 | Extension manifests, atomic assembly and revocation | `src/yanxu_harness/extensions/` |
 | Decisions | `src/yanxu_harness/decisions/router.py` |
-| Context budget/projection/summary | `src/yanxu_harness/context/policy.py` |
+| Context budget/projection/summary/compartments | `src/yanxu_harness/context/policy.py`, `src/yanxu_harness/context/compartments.py` |
+| Multi-agent peer mailbox (opt-in `enable_peer_messaging`) | `src/yanxu_harness/tasks/peer_store.py`, `src/yanxu_harness/tasks/ports.py`, `src/yanxu_harness/tasks/types.py` |
+| Cross-compartment isolation fixtures | `src/yanxu_harness/testing/isolation.py` |
 | Persistence ports + volatile store | `src/yanxu_harness/storage/ports.py`, `src/yanxu_harness/storage/memory.py` |
 | SQLite reference store (stdlib `sqlite3`) | `src/yanxu_harness/storage/sqlite.py` |
 | Local `SKILL.md` provider | `src/yanxu_harness/skills/local.py` |

@@ -43,15 +43,20 @@ from .budgets import (
 from .types import (
     COORDINATION_METHODS,
     COORDINATION_READ_METHODS,
+    ActorSpec,
     AdmissionResult,
     BudgetReservation,
     ChildRelation,
     ControlOutboxEntry,
     DispatchClaim,
+    GroupRecord,
     InputAdmission,
     InputKind,
     InputRead,
     InputRecord,
+    MessageVisibility,
+    PeerMessage,
+    PeerMessagePostResult,
     ReservationState,
     TaskAdmission,
     TaskRecord,
@@ -64,11 +69,14 @@ __all__ = [
     "COORDINATION_READ_METHODS",
     "CoordinationStore",
     "ExecutionRight",
+    "PEER_MESSAGING_METHODS",
+    "PeerMessagingStore",
     "TypedBudgetStore",
     "coordination_capability",
     "is_coordination_store",
     "require_coordination",
     "require_input_polling",
+    "require_peer_messaging",
 ]
 
 
@@ -437,3 +445,88 @@ class TypedBudgetStore(Protocol):
     async def read_typed_budget_usage(
         self, owner: BudgetOwnerRef, unit: BudgetUnit
     ) -> TypedBudgetUsage: ...
+
+
+PEER_MESSAGING_METHODS: tuple[str, ...] = (
+    "create_group",
+    "read_group",
+    "register_actor",
+    "read_actors",
+    "read_actor",
+    "post_peer_message",
+    "consume_peer_messages",
+    "read_peer_messages",
+)
+
+
+@runtime_checkable
+class PeerMessagingStore(Protocol):
+    """Optional atomic capability for groups, named actors, and peer mailbox routing."""
+
+    @property
+    def peer_messaging_enabled(self) -> bool: ...
+
+    async def create_group(self, group: GroupRecord) -> GroupRecord: ...
+
+    async def read_group(self, namespace: str, group_id: str) -> GroupRecord | None: ...
+
+    async def register_actor(self, actor: ActorSpec) -> ActorSpec: ...
+
+    async def read_actors(self, namespace: str, group_id: str) -> tuple[ActorSpec, ...]: ...
+
+    async def read_actor(
+        self, namespace: str, group_id: str, actor_id: str
+    ) -> ActorSpec | None: ...
+
+    async def post_peer_message(
+        self,
+        *,
+        namespace: str,
+        group_id: str,
+        from_actor_id: str,
+        to_actor_ids: Sequence[str],
+        payload: Mapping[str, Any],
+        visibility: MessageVisibility = MessageVisibility.PUBLIC,
+        idempotency_key: str = "",
+        causation_event_id: str = "",
+        message_id: str = "",
+        now: float | None = None,
+    ) -> PeerMessagePostResult: ...
+
+    async def consume_peer_messages(
+        self,
+        namespace: str,
+        group_id: str,
+        actor_id: str,
+        *,
+        limit: int = 50,
+        now: float | None = None,
+    ) -> tuple[PeerMessage, ...]: ...
+
+    async def read_peer_messages(
+        self,
+        namespace: str,
+        group_id: str,
+        *,
+        reader_actor_id: str,
+        is_coordinator: bool = False,
+        after_sequence: int = -1,
+        limit: int = 200,
+    ) -> tuple[PeerMessage, ...]: ...
+
+
+def require_peer_messaging(store: Any) -> Any:
+    """Refuse peer mailbox operations when the store lacks or disabled the capability."""
+    if store is None:
+        raise ContractError("peer messaging requires a control store with enable_peer_messaging=True")
+    missing = [name for name in PEER_MESSAGING_METHODS if not callable(getattr(store, name, None))]
+    if missing:
+        raise ContractError(
+            "this control store does not implement peer messaging "
+            f"(missing: {', '.join(missing)})"
+        )
+    if not bool(getattr(store, "peer_messaging_enabled", False)):
+        raise ContractError(
+            "peer messaging is disabled on this store; open it with enable_peer_messaging=True"
+        )
+    return store

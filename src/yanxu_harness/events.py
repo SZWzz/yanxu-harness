@@ -28,13 +28,28 @@ __all__ = [
     "EventKind",
     "EventSink",
     "EventReader",
+    "EventVisibility",
+    "assert_public_event",
     "assert_public_payload",
     "PRIVATE_PAYLOAD_KEYS",
 ]
 
 #: Schema version written for new events. Readers must accept every version in
 #: :data:`yanxu_harness.versioning.SUPPORTED_EVENT_VERSIONS`.
-EVENT_SCHEMA_VERSION = 1
+EVENT_SCHEMA_VERSION = 2
+
+
+class EventVisibility(str, Enum):
+    """Who may observe a committed event.
+
+    ``PUBLIC`` events are eligible for broad fanout once their payload passes
+    :func:`assert_public_payload`. ``PRIVATE`` events belong to one actor's
+    compartment and ``HOST_ONLY`` events stay inside the embedding host.
+    """
+
+    PUBLIC = "public"
+    PRIVATE = "private"
+    HOST_ONLY = "host_only"
 
 #: Key names that never belong in a public payload. Matched case-insensitively
 #: against every mapping key, at any depth.
@@ -136,6 +151,14 @@ def assert_public_payload(payload: Mapping[str, Any]) -> None:
     _reject_private_keys(payload, "payload")
 
 
+def _optional_causal_id(value: str | None, name: str) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise ContractError(f"event {name} must be a non-empty string or None")
+    return value
+
+
 @dataclass(frozen=True)
 class Event:
     """One durable event. ``payload`` is public by construction."""
@@ -146,6 +169,11 @@ class Event:
     run_id: str | None = None
     schema_version: int = EVENT_SCHEMA_VERSION
     at: float = field(default_factory=time.time)
+    #: Optional multi-agent causal metadata (introduced in schema version 2).
+    group_id: str | None = None
+    actor_id: str | None = None
+    causation_event_id: str | None = None
+    visibility: EventVisibility = EventVisibility.PUBLIC
 
     def __post_init__(self) -> None:
         require_version("event", self.schema_version, SUPPORTED_EVENT_VERSIONS)
@@ -153,7 +181,97 @@ class Event:
             raise ContractError(f"event sequence must be >= 0, got {self.sequence}")
         if not isinstance(self.kind, EventKind):
             raise ContractError(f"event kind must be an EventKind, got {self.kind!r}")
+        if not isinstance(self.visibility, EventVisibility):
+            raise ContractError(
+                f"event visibility must be an EventVisibility, got {self.visibility!r}"
+            )
+        object.__setattr__(self, "group_id", _optional_causal_id(self.group_id, "group_id"))
+        object.__setattr__(self, "actor_id", _optional_causal_id(self.actor_id, "actor_id"))
+        object.__setattr__(
+            self,
+            "causation_event_id",
+            _optional_causal_id(self.causation_event_id, "causation_event_id"),
+        )
         assert_public_payload(self.payload)
+
+    @property
+    def is_public(self) -> bool:
+        """True only when this event is marked eligible for public fanout."""
+        return self.visibility is EventVisibility.PUBLIC
+
+    def to_record(self) -> Mapping[str, Any]:
+        """Serialise this event according to its declared ``schema_version``."""
+        record: dict[str, Any] = {
+            "schema_version": self.schema_version,
+            "kind": self.kind.value,
+            "payload": dict(self.payload),
+            "sequence": self.sequence,
+            "run_id": self.run_id,
+            "at": self.at,
+        }
+        if self.schema_version >= 2:
+            record["group_id"] = self.group_id
+            record["actor_id"] = self.actor_id
+            record["causation_event_id"] = self.causation_event_id
+            record["visibility"] = self.visibility.value
+        return record
+
+    @classmethod
+    def from_record(cls, record: Mapping[str, Any]) -> "Event":
+        """Read a v1 or v2 event record; refuse missing or unknown schema versions."""
+        if not isinstance(record, Mapping):
+            raise ContractError(f"event record must be a mapping, got {type(record).__name__}")
+        if "schema_version" not in record:
+            raise ContractError(
+                "an event record without a schema_version cannot be interpreted; refusing "
+                "instead of guessing"
+            )
+        version = require_version("event", record["schema_version"], SUPPORTED_EVENT_VERSIONS)
+        try:
+            kind = EventKind(str(record.get("kind") or ""))
+        except ValueError as exc:
+            raise ContractError(f"unknown event kind {record.get('kind')!r}") from exc
+        if version == 1:
+            visibility = EventVisibility.PUBLIC
+            group_id = None
+            actor_id = None
+            causation_event_id = None
+        else:
+            raw_visibility = record.get("visibility", EventVisibility.PUBLIC.value)
+            try:
+                visibility = EventVisibility(raw_visibility)
+            except ValueError as exc:
+                raise ContractError(f"unknown event visibility {raw_visibility!r}") from exc
+            group_id = record.get("group_id")
+            actor_id = record.get("actor_id")
+            causation_event_id = record.get("causation_event_id")
+        return cls(
+            kind=kind,
+            payload=dict(record.get("payload") or {}),
+            sequence=int(record.get("sequence") or 0),
+            run_id=record.get("run_id"),
+            schema_version=version,
+            at=float(record.get("at") or 0.0),
+            group_id=group_id,
+            actor_id=actor_id,
+            causation_event_id=causation_event_id,
+            visibility=visibility,
+        )
+
+
+def assert_public_event(event: Event) -> None:
+    """Raise :class:`ContractError` if ``event`` is not safe for public fanout.
+
+    Checks both the envelope ``visibility`` and the payload contents so private
+    actor reasoning or host-only diagnostics can never enter a public stream.
+    """
+    if not isinstance(event, Event):
+        raise ContractError(f"expected an Event, got {type(event).__name__}")
+    if event.visibility is not EventVisibility.PUBLIC:
+        raise ContractError(
+            f"event with visibility {event.visibility.value!r} cannot enter a public fanout stream"
+        )
+    assert_public_payload(event.payload)
 
 
 @runtime_checkable

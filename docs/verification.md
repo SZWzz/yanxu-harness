@@ -777,3 +777,16 @@ python scripts/ci_check.py --prepare-wheelhouse build-wheelhouse
 python scripts/ci_check.py --offline --wheelhouse build-wheelhouse
 python scripts/verify_release.py --offline --wheelhouse build-wheelhouse --keep
 ```
+
+## 0.7.0a1 — multi-agent message and view foundation
+
+Focused verification mapped to the new `0.7.0a1` primitives:
+
+| Surface | Tests |
+| --- | --- |
+| Causal event envelope v2, v1 backward read, `EventVisibility`, `assert_public_event`, `EventEnvelope` | `tests/test_events_and_versions.py` |
+| Compartments, `BlackboardStore` (memory + SQLite CAS/read-only/version refusal), `PrivateScratchpad`, `ActorViewProjector`, `assert_no_scope_leak` | `tests/test_context_compartments.py` |
+| `GroupRecord`, `ActorSpec`, `TaskStatus.WAITING_MESSAGE` / `PAUSED`, `PeerMessagingStore` (memory + SQLite), idempotency, visibility, `LocalWorker` wake-up, schema refusal | `tests/test_tasks_peer_mailbox.py` |
+| Task transition table including `waiting_message` and `paused` | `tests/test_tasks_contract.py` |
+| Curated public surface, snapshot whitelist, import fence, extension version compatibility | `tests/test_public_api.py`, `tests/test_public_snapshot_whitelist.py`, `tests/test_import_fence.py`, `tests/extensions/test_e3_compat.py` |
+

@@ -63,6 +63,19 @@ __all__ = [
     "ChildSpawnState",
     "OUTBOX_CHILD_COMPLETED",
     "OUTBOX_CHILD_SPAWNED",
+    "OUTBOX_PEER_MESSAGE",
+    "PEER_SCHEMA_VERSION",
+    "SUPPORTED_PEER_SCHEMA_VERSIONS",
+    "GroupRecord",
+    "GroupStatus",
+    "ActorSpec",
+    "MessageVisibility",
+    "PeerMessage",
+    "PeerMessagePostResult",
+    "REASON_AWAITING_MESSAGE",
+    "REASON_MESSAGE_RECEIVED",
+    "REASON_PAUSED",
+    "REASON_UNPAUSED",
     "SPAWN_REFUSALS",
     "SpawnRefusal",
     "ControlOutboxEntry",
@@ -241,17 +254,28 @@ def _require_version(what: str, version: Any) -> int:
 # --------------------------------------------------------------------------------------
 
 
+#: Version of group, actor, and peer-message records.
+PEER_SCHEMA_VERSION = 1
+SUPPORTED_PEER_SCHEMA_VERSIONS: tuple[int, ...] = (1,)
+
+#: Outbox entry kind emitted atomically when a peer message wakes or notifies a target actor.
+OUTBOX_PEER_MESSAGE = "peer_message"
+
+
 class TaskStatus(str, Enum):
     """Where a task stands in the *control* store — not where its run stands.
 
-    ``QUEUED`` and ``WAITING`` exist so that "the scheduler has not picked this up yet" and "this
-    is blocked on a fact outside the run" never have to be expressed as a run status. A queued
-    task has no run activity to describe, and a waiting task is not a model that failed.
+    ``QUEUED``, ``WAITING``, ``WAITING_MESSAGE`` and ``PAUSED`` exist so that "the scheduler has
+    not picked this up yet", "this is blocked on a child/approval", "this idle actor is waiting
+    for a peer message" and "this task is explicitly paused" never have to be expressed as a run
+    status or terminal state.
     """
 
     QUEUED = "queued"
     RUNNING = "running"
     WAITING = "waiting"
+    WAITING_MESSAGE = "waiting_message"
+    PAUSED = "paused"
     CANCELLING = "cancelling"
     COMPLETED = "completed"
     FAILED = "failed"
@@ -283,7 +307,11 @@ REASON_ADMITTED = "admitted"
 REASON_CLAIMED = "execution_right_claimed"
 REASON_RIGHT_LOST = "execution_right_lost"
 REASON_AWAITING = "awaiting_external_fact"
+REASON_AWAITING_MESSAGE = "awaiting_peer_message"
 REASON_RESUMED = "external_fact_persisted"
+REASON_MESSAGE_RECEIVED = "peer_message_received"
+REASON_PAUSED = "task_paused"
+REASON_UNPAUSED = "task_resumed_from_pause"
 REASON_CANCEL_REQUESTED = "cancel_requested"
 REASON_COMPLETED = "work_completed"
 REASON_FAILED = "work_failed"
@@ -294,6 +322,7 @@ REASON_USAGE_LIMITED = "budget_exhausted"
 #: pair is refused, and so is a pair present with the wrong reason.
 _TASK_TRANSITIONS: Mapping[tuple[TaskStatus, TaskStatus], frozenset[str]] = {
     (TaskStatus.QUEUED, TaskStatus.RUNNING): frozenset({REASON_CLAIMED}),
+    (TaskStatus.QUEUED, TaskStatus.PAUSED): frozenset({REASON_PAUSED}),
     (TaskStatus.QUEUED, TaskStatus.CANCELLING): frozenset({REASON_CANCEL_REQUESTED}),
     (TaskStatus.QUEUED, TaskStatus.FAILED): frozenset({REASON_FAILED}),
     (TaskStatus.QUEUED, TaskStatus.USAGE_LIMITED): frozenset({REASON_USAGE_LIMITED}),
@@ -301,14 +330,26 @@ _TASK_TRANSITIONS: Mapping[tuple[TaskStatus, TaskStatus], frozenset[str]] = {
     # attempt (with a new attempt id, same logical task and budget) may take it.
     (TaskStatus.RUNNING, TaskStatus.QUEUED): frozenset({REASON_RIGHT_LOST}),
     (TaskStatus.RUNNING, TaskStatus.WAITING): frozenset({REASON_AWAITING}),
+    (TaskStatus.RUNNING, TaskStatus.WAITING_MESSAGE): frozenset({REASON_AWAITING_MESSAGE}),
+    (TaskStatus.RUNNING, TaskStatus.PAUSED): frozenset({REASON_PAUSED}),
     (TaskStatus.RUNNING, TaskStatus.CANCELLING): frozenset({REASON_CANCEL_REQUESTED}),
     (TaskStatus.RUNNING, TaskStatus.COMPLETED): frozenset({REASON_COMPLETED}),
     (TaskStatus.RUNNING, TaskStatus.FAILED): frozenset({REASON_FAILED}),
     (TaskStatus.RUNNING, TaskStatus.CANCELLED): frozenset({REASON_CANCELLED}),
     (TaskStatus.RUNNING, TaskStatus.USAGE_LIMITED): frozenset({REASON_USAGE_LIMITED}),
     (TaskStatus.WAITING, TaskStatus.QUEUED): frozenset({REASON_RESUMED}),
+    (TaskStatus.WAITING, TaskStatus.PAUSED): frozenset({REASON_PAUSED}),
     (TaskStatus.WAITING, TaskStatus.CANCELLING): frozenset({REASON_CANCEL_REQUESTED}),
     (TaskStatus.WAITING, TaskStatus.FAILED): frozenset({REASON_FAILED}),
+    (TaskStatus.WAITING_MESSAGE, TaskStatus.QUEUED): frozenset(
+        {REASON_MESSAGE_RECEIVED, REASON_RESUMED}
+    ),
+    (TaskStatus.WAITING_MESSAGE, TaskStatus.PAUSED): frozenset({REASON_PAUSED}),
+    (TaskStatus.WAITING_MESSAGE, TaskStatus.CANCELLING): frozenset({REASON_CANCEL_REQUESTED}),
+    (TaskStatus.WAITING_MESSAGE, TaskStatus.FAILED): frozenset({REASON_FAILED}),
+    (TaskStatus.PAUSED, TaskStatus.QUEUED): frozenset({REASON_UNPAUSED, REASON_RESUMED}),
+    (TaskStatus.PAUSED, TaskStatus.CANCELLING): frozenset({REASON_CANCEL_REQUESTED}),
+    (TaskStatus.PAUSED, TaskStatus.FAILED): frozenset({REASON_FAILED}),
     # Cancellation is a request, not a verdict. If the run finished first, or needs to publish
     # the facts it already has, the task settles as whatever the facts say and the request stays
     # in the record.
@@ -317,6 +358,8 @@ _TASK_TRANSITIONS: Mapping[tuple[TaskStatus, TaskStatus], frozenset[str]] = {
     (TaskStatus.CANCELLING, TaskStatus.FAILED): frozenset({REASON_FAILED}),
     (TaskStatus.CANCELLING, TaskStatus.USAGE_LIMITED): frozenset({REASON_USAGE_LIMITED}),
     (TaskStatus.CANCELLING, TaskStatus.WAITING): frozenset({REASON_AWAITING}),
+    (TaskStatus.CANCELLING, TaskStatus.WAITING_MESSAGE): frozenset({REASON_AWAITING_MESSAGE}),
+    (TaskStatus.CANCELLING, TaskStatus.PAUSED): frozenset({REASON_PAUSED}),
 }
 
 
@@ -1073,7 +1116,13 @@ class TaskRecord:
             status=status,
             reason=reason,
             stop_code=stop_code or self.stop_code,
-            waiting_for=waiting_for if status is TaskStatus.WAITING else "",
+            waiting_for=(
+                waiting_for
+                if status is TaskStatus.WAITING
+                else (waiting_for or "peer_message")
+                if status is TaskStatus.WAITING_MESSAGE
+                else ""
+            ),
             # The attempt that held the right is kept on terminal records too: "which claim
             # finished this" is a fact a reader needs, not a field to clear on the way out.
             current_attempt_id=attempt_id or self.current_attempt_id,
@@ -1638,3 +1687,277 @@ COORDINATION_READ_METHODS: tuple[str, ...] = (
 def task_record_digest(record: TaskRecord) -> str:
     """A digest over the record's durable content, for a test that pins the shape."""
     return fingerprint(record.to_record())
+
+
+# --------------------------------------------------------------------------------------
+# Multi-agent groups, actors, and peer mailbox (0.7.0a1)
+# --------------------------------------------------------------------------------------
+
+
+def _require_peer_version(what: str, version: Any) -> int:
+    if isinstance(version, bool) or not isinstance(version, int):
+        raise VersionRefused(what, version, SUPPORTED_PEER_SCHEMA_VERSIONS)
+    if version not in SUPPORTED_PEER_SCHEMA_VERSIONS:
+        raise VersionRefused(what, version, SUPPORTED_PEER_SCHEMA_VERSIONS)
+    return version
+
+
+def _require_non_empty(value: Any, name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ContractError(f"{name} must be a non-empty string")
+    return value
+
+
+class GroupStatus(str, Enum):
+    """Lifecycle status of a collaboration group boundary."""
+
+    ACTIVE = "active"
+    PAUSED = "paused"
+    CLOSED = "closed"
+
+
+class MessageVisibility(str, Enum):
+    """Visibility boundary for a :class:`PeerMessage`."""
+
+    PUBLIC = "public"
+    PRIVATE = "private"
+    COORDINATOR_ONLY = "coordinator_only"
+
+
+@dataclass(frozen=True)
+class GroupRecord:
+    """A durable collaboration boundary grouping named actors."""
+
+    group_id: str
+    namespace: str
+    topology_kind: str = "manual"
+    status: GroupStatus = GroupStatus.ACTIVE
+    coordinator_actor_id: str = ""
+    created_at: float = 0.0
+    updated_at: float = 0.0
+    schema_version: int = PEER_SCHEMA_VERSION
+
+    def __post_init__(self) -> None:
+        _require_peer_version("group record", self.schema_version)
+        _require_non_empty(self.group_id, "group_id")
+        _require_non_empty(self.namespace, "group namespace")
+        _require_non_empty(self.topology_kind, "group topology_kind")
+        if not isinstance(self.status, GroupStatus):
+            raise ContractError(f"group status must be a GroupStatus, got {self.status!r}")
+        if self.coordinator_actor_id and (
+            not isinstance(self.coordinator_actor_id, str) or not self.coordinator_actor_id.strip()
+        ):
+            raise ContractError("group coordinator_actor_id must be empty or a non-empty string")
+
+    def to_record(self) -> Mapping[str, Any]:
+        return {
+            "schema_version": self.schema_version,
+            "group_id": self.group_id,
+            "namespace": self.namespace,
+            "topology_kind": self.topology_kind,
+            "status": self.status.value,
+            "coordinator_actor_id": self.coordinator_actor_id,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+        }
+
+    @classmethod
+    def from_record(cls, record: Mapping[str, Any]) -> "GroupRecord":
+        if not isinstance(record, Mapping):
+            raise ContractError(f"group record must be a mapping, got {type(record).__name__}")
+        if "schema_version" not in record:
+            raise ContractError("a group record without a schema_version is refused")
+        version = _require_peer_version("group record", record["schema_version"])
+        try:
+            status = GroupStatus(str(record.get("status") or GroupStatus.ACTIVE.value))
+        except ValueError as exc:
+            raise ContractError(f"unknown group status {record.get('status')!r}") from exc
+        return cls(
+            group_id=str(record.get("group_id") or ""),
+            namespace=str(record.get("namespace") or ""),
+            topology_kind=str(record.get("topology_kind") or "manual"),
+            status=status,
+            coordinator_actor_id=str(record.get("coordinator_actor_id") or ""),
+            created_at=float(record.get("created_at") or 0.0),
+            updated_at=float(record.get("updated_at") or 0.0),
+            schema_version=version,
+        )
+
+
+@dataclass(frozen=True)
+class ActorSpec:
+    """A named member registered inside a :class:`GroupRecord`."""
+
+    group_id: str
+    actor_id: str
+    role: str
+    profile: str = ""
+    task_id: str = ""
+    namespace: str = ""
+    created_at: float = 0.0
+    schema_version: int = PEER_SCHEMA_VERSION
+
+    def __post_init__(self) -> None:
+        _require_peer_version("actor spec", self.schema_version)
+        _require_non_empty(self.group_id, "actor group_id")
+        _require_non_empty(self.actor_id, "actor_id")
+        _require_non_empty(self.role, "actor role")
+        if self.actor_id == "*":
+            raise ContractError("actor_id cannot be '*' (reserved for broadcast)")
+
+    def to_record(self) -> Mapping[str, Any]:
+        return {
+            "schema_version": self.schema_version,
+            "group_id": self.group_id,
+            "actor_id": self.actor_id,
+            "role": self.role,
+            "profile": self.profile,
+            "task_id": self.task_id,
+            "namespace": self.namespace,
+            "created_at": self.created_at,
+        }
+
+    @classmethod
+    def from_record(cls, record: Mapping[str, Any]) -> "ActorSpec":
+        if not isinstance(record, Mapping):
+            raise ContractError(f"actor spec record must be a mapping, got {type(record).__name__}")
+        if "schema_version" not in record:
+            raise ContractError("an actor spec without a schema_version is refused")
+        version = _require_peer_version("actor spec", record["schema_version"])
+        return cls(
+            group_id=str(record.get("group_id") or ""),
+            actor_id=str(record.get("actor_id") or ""),
+            role=str(record.get("role") or ""),
+            profile=str(record.get("profile") or ""),
+            task_id=str(record.get("task_id") or ""),
+            namespace=str(record.get("namespace") or ""),
+            created_at=float(record.get("created_at") or 0.0),
+            schema_version=version,
+        )
+
+
+@dataclass(frozen=True)
+class PeerMessage:
+    """One durable, ordered message routed between actors inside a group."""
+
+    message_id: str
+    namespace: str
+    group_id: str
+    from_actor_id: str
+    to_actor_ids: tuple[str, ...]
+    payload: Mapping[str, Any] = field(default_factory=dict)
+    visibility: MessageVisibility = MessageVisibility.PUBLIC
+    idempotency_key: str = ""
+    sequence: int = 0
+    causation_event_id: str = ""
+    created_at: float = 0.0
+    consumed_by: tuple[str, ...] = ()
+    schema_version: int = PEER_SCHEMA_VERSION
+
+    def __post_init__(self) -> None:
+        from ..events import assert_public_payload
+
+        _require_peer_version("peer message", self.schema_version)
+        for name in ("message_id", "namespace", "group_id", "from_actor_id"):
+            _require_non_empty(getattr(self, name), f"peer message {name}")
+        if isinstance(self.sequence, bool) or not isinstance(self.sequence, int) or self.sequence < 0:
+            raise ContractError(f"peer message sequence must be an int >= 0, got {self.sequence!r}")
+        if not isinstance(self.visibility, MessageVisibility):
+            raise ContractError(
+                f"peer message visibility must be a MessageVisibility, got {self.visibility!r}"
+            )
+        deduped: list[str] = []
+        seen: set[str] = set()
+        for raw_target in self.to_actor_ids:
+            target = _require_non_empty(raw_target, "peer message recipient")
+            if target not in seen:
+                seen.add(target)
+                deduped.append(target)
+        if not deduped:
+            raise ContractError("a peer message requires at least one recipient")
+        if self.visibility is MessageVisibility.PRIVATE and "*" in deduped:
+            raise ContractError("private peer messages cannot broadcast to '*'")
+        assert_public_payload(self.payload)
+        object.__setattr__(self, "to_actor_ids", tuple(deduped))
+        object.__setattr__(self, "payload", dict(self.payload))
+        object.__setattr__(self, "consumed_by", tuple(self.consumed_by))
+
+    def targets_actor(self, actor_id: str, *, coordinator_actor_id: str = "") -> bool:
+        """Return whether ``actor_id`` should receive a delivery for this message."""
+        if not isinstance(actor_id, str) or not actor_id.strip():
+            return False
+        if self.visibility is MessageVisibility.COORDINATOR_ONLY:
+            return bool(coordinator_actor_id) and actor_id == coordinator_actor_id
+        if self.visibility is MessageVisibility.PRIVATE:
+            return actor_id in self.to_actor_ids
+        if "*" in self.to_actor_ids:
+            return actor_id != self.from_actor_id
+        return actor_id in self.to_actor_ids
+
+    def is_visible_to(self, actor_id: str, *, is_coordinator: bool = False) -> bool:
+        """Return whether ``actor_id`` may read this message in history queries."""
+        if not isinstance(actor_id, str) or not actor_id.strip():
+            return False
+        if self.visibility is MessageVisibility.COORDINATOR_ONLY:
+            return bool(is_coordinator)
+        if self.visibility is MessageVisibility.PRIVATE:
+            return actor_id == self.from_actor_id or actor_id in self.to_actor_ids
+        return True
+
+    def to_record(self) -> Mapping[str, Any]:
+        return {
+            "schema_version": self.schema_version,
+            "message_id": self.message_id,
+            "namespace": self.namespace,
+            "group_id": self.group_id,
+            "from_actor_id": self.from_actor_id,
+            "to_actor_ids": list(self.to_actor_ids),
+            "payload": dict(self.payload),
+            "visibility": self.visibility.value,
+            "idempotency_key": self.idempotency_key,
+            "sequence": self.sequence,
+            "causation_event_id": self.causation_event_id,
+            "created_at": self.created_at,
+            "consumed_by": list(self.consumed_by),
+        }
+
+    @classmethod
+    def from_record(cls, record: Mapping[str, Any]) -> "PeerMessage":
+        if not isinstance(record, Mapping):
+            raise ContractError(f"peer message record must be a mapping, got {type(record).__name__}")
+        if "schema_version" not in record:
+            raise ContractError("a peer message without a schema_version is refused")
+        version = _require_peer_version("peer message", record["schema_version"])
+        try:
+            visibility = MessageVisibility(
+                str(record.get("visibility") or MessageVisibility.PUBLIC.value)
+            )
+        except ValueError as exc:
+            raise ContractError(
+                f"unknown peer message visibility {record.get('visibility')!r}"
+            ) from exc
+        return cls(
+            message_id=str(record.get("message_id") or ""),
+            namespace=str(record.get("namespace") or ""),
+            group_id=str(record.get("group_id") or ""),
+            from_actor_id=str(record.get("from_actor_id") or ""),
+            to_actor_ids=tuple(record.get("to_actor_ids") or ()),
+            payload=dict(record.get("payload") or {}),
+            visibility=visibility,
+            idempotency_key=str(record.get("idempotency_key") or ""),
+            sequence=int(record.get("sequence") or 0),
+            causation_event_id=str(record.get("causation_event_id") or ""),
+            created_at=float(record.get("created_at") or 0.0),
+            consumed_by=tuple(record.get("consumed_by") or ()),
+            schema_version=version,
+        )
+
+
+@dataclass(frozen=True)
+class PeerMessagePostResult:
+    """Outcome of posting a :class:`PeerMessage` inside one transaction."""
+
+    message: PeerMessage
+    duplicate: bool = False
+    woken_task_ids: tuple[str, ...] = ()
+    outbox_ids: tuple[str, ...] = ()

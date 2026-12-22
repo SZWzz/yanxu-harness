@@ -32,7 +32,7 @@ __all__ = [
 
 #: Event schema versions this build can read. Adding a version here is a
 #: behavioural change and needs a test that reads real records of that version.
-SUPPORTED_EVENT_VERSIONS: tuple[int, ...] = (1,)
+SUPPORTED_EVENT_VERSIONS: tuple[int, ...] = (1, 2)
 
 #: Checkpoint/state schema versions this build can read.
 SUPPORTED_CHECKPOINT_VERSIONS: tuple[int, ...] = (1,)

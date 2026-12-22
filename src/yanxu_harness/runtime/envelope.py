@@ -27,12 +27,23 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping
 
 from ..errors import ContractError
+from ..events import EventVisibility
 from ..versioning import SUPPORTED_EVENT_VERSIONS, require_version
 
 __all__ = ["EVENT_ENVELOPE_SCHEMA_VERSION", "EventEnvelope", "EventFence", "FenceDecision"]
 
 #: Envelope schema version. Independent of the event vocabulary's version.
 EVENT_ENVELOPE_SCHEMA_VERSION = 1
+
+_VALID_VISIBILITIES = frozenset(item.value for item in EventVisibility)
+
+
+def _optional_non_empty(value: str | None, name: str) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise ContractError(f"event envelope {name} must be a non-empty string or None")
+    return value
 
 
 @dataclass(frozen=True)
@@ -49,6 +60,11 @@ class EventEnvelope:
     #: ``True`` once the event is committed to the store. A transient core event is
     #: ``False`` and may never be replayed as if it were a durable fact.
     durable: bool = False
+    #: Optional multi-agent causal metadata (omitted from ``to_record`` when unset).
+    group_id: str | None = None
+    actor_id: str | None = None
+    causation_event_id: str | None = None
+    visibility: str = EventVisibility.PUBLIC.value
 
     def __post_init__(self) -> None:
         require_version("event envelope", self.schema_version, SUPPORTED_EVENT_VERSIONS)
@@ -57,10 +73,24 @@ class EventEnvelope:
                 raise ContractError(f"an event envelope requires a non-empty {name}")
         if self.sequence < 0:
             raise ContractError(f"event sequence must be >= 0, got {self.sequence}")
+        object.__setattr__(self, "group_id", _optional_non_empty(self.group_id, "group_id"))
+        object.__setattr__(self, "actor_id", _optional_non_empty(self.actor_id, "actor_id"))
+        object.__setattr__(
+            self,
+            "causation_event_id",
+            _optional_non_empty(self.causation_event_id, "causation_event_id"),
+        )
+        vis_value = self.visibility.value if isinstance(self.visibility, EventVisibility) else self.visibility
+        if not isinstance(vis_value, str) or vis_value not in _VALID_VISIBILITIES:
+            raise ContractError(
+                f"event envelope visibility must be one of {sorted(_VALID_VISIBILITIES)}, "
+                f"got {self.visibility!r}"
+            )
+        object.__setattr__(self, "visibility", vis_value)
         object.__setattr__(self, "payload", dict(self.payload or {}))
 
     def to_record(self) -> Mapping[str, Any]:
-        return {
+        record: dict[str, Any] = {
             "schema_version": self.schema_version,
             "namespace": self.namespace,
             "run_id": self.run_id,
@@ -70,6 +100,15 @@ class EventEnvelope:
             "payload": dict(self.payload),
             "durable": self.durable,
         }
+        if self.group_id is not None:
+            record["group_id"] = self.group_id
+        if self.actor_id is not None:
+            record["actor_id"] = self.actor_id
+        if self.causation_event_id is not None:
+            record["causation_event_id"] = self.causation_event_id
+        if self.visibility != EventVisibility.PUBLIC.value:
+            record["visibility"] = self.visibility
+        return record
 
     @classmethod
     def from_record(cls, record: Mapping[str, Any]) -> "EventEnvelope":
@@ -89,6 +128,10 @@ class EventEnvelope:
             sequence=int(record.get("sequence") or 0),
             schema_version=int(record["schema_version"]),
             durable=bool(record.get("durable", False)),
+            group_id=record.get("group_id"),
+            actor_id=record.get("actor_id"),
+            causation_event_id=record.get("causation_event_id"),
+            visibility=str(record.get("visibility") or EventVisibility.PUBLIC.value),
         )
 
     def for_attempt(self, attempt_id: str, *, sequence: int | None = None) -> "EventEnvelope":
@@ -104,6 +147,10 @@ class EventEnvelope:
             sequence=self.sequence if sequence is None else sequence,
             schema_version=self.schema_version,
             durable=self.durable,
+            group_id=self.group_id,
+            actor_id=self.actor_id,
+            causation_event_id=self.causation_event_id,
+            visibility=self.visibility,
         )
 
 

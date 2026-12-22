@@ -114,6 +114,8 @@ def test_the_table_covers_the_states_the_plan_names() -> None:
         "queued",
         "running",
         "waiting",
+        "waiting_message",
+        "paused",
         "cancelling",
         "completed",
         "failed",

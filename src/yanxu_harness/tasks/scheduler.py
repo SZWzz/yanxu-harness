@@ -59,7 +59,9 @@ from .types import (
     REASON_CLAIMED,
     REASON_COMPLETED,
     REASON_FAILED,
+    REASON_MESSAGE_RECEIVED,
     REASON_RIGHT_LOST,
+    REASON_UNPAUSED,
     REASON_USAGE_LIMITED,
     DispatchClaim,
     InputAdmission,
@@ -299,7 +301,7 @@ class LocalWorker:
         return leftover
 
     async def wake(self, task_id: str) -> TaskRecord | None:
-        """Make a waiting task schedulable again, once the fact it waited for is persisted.
+        """Make a waiting or paused task schedulable again, once the fact it waited for is persisted.
 
         The *host* (or the component that owns the awaited fact) calls this: the worker does not
         poll an approval store or a child table, because a scheduler that guesses when a wait is
@@ -307,13 +309,21 @@ class LocalWorker:
         wake — the task goes to the cancellation path instead.
         """
         task = await self._control.read_task(task_id)
-        if task is None or task.status is not TaskStatus.WAITING:
+        if task is None or task.status not in {
+            TaskStatus.WAITING,
+            TaskStatus.WAITING_MESSAGE,
+            TaskStatus.PAUSED,
+        }:
             return task
         if task.cancel_requested_at is not None:
             return await self.cancel(task_id, reason="cancellation was requested while waiting")
-        moved = task.transition(
-            TaskStatus.QUEUED, reason="external_fact_persisted", at=self._clock()
-        )
+        if task.status is TaskStatus.WAITING_MESSAGE:
+            reason = REASON_MESSAGE_RECEIVED
+        elif task.status is TaskStatus.PAUSED:
+            reason = REASON_UNPAUSED
+        else:
+            reason = "external_fact_persisted"
+        moved = task.transition(TaskStatus.QUEUED, reason=reason, at=self._clock())
         return await self._control.save_task(moved, expected_status=task.status)
 
     async def cancel(self, task_id: str, *, reason: str = "") -> TaskRecord | None:
@@ -801,6 +811,8 @@ class LocalWorker:
         if fresh.cancel_requested_at is not None and fresh.status in {
             TaskStatus.QUEUED,
             TaskStatus.WAITING,
+            TaskStatus.WAITING_MESSAGE,
+            TaskStatus.PAUSED,
         }:
             stored = await self._settle_cancel(fresh, at=at)
             return WorkResult(
@@ -830,12 +842,12 @@ class LocalWorker:
                 task_status=stored.status,
                 claimed=True,
             )
-        if fresh.status is TaskStatus.WAITING:
+        if fresh.status in {TaskStatus.WAITING, TaskStatus.WAITING_MESSAGE, TaskStatus.PAUSED}:
             return WorkResult(
                 task.task_id,
                 fresh.namespace,
-                "waiting",
-                detail=f"the task waits for {fresh.waiting_for or 'an external fact'}",
+                "paused" if fresh.status is TaskStatus.PAUSED else "waiting",
+                detail=f"the task is {fresh.status.value} ({fresh.waiting_for or 'external fact'})",
                 task_status=fresh.status,
                 claimed=True,
             )

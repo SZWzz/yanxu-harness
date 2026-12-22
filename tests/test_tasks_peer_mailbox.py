@@ -326,6 +326,9 @@ def test_local_worker_runs_actor_woken_by_peer_message(kind: str, tmp_path: Path
         try:
             await store.create_group(GroupRecord(group_id="g1", namespace="ns"))
             await store.register_actor(
+                ActorSpec(group_id="g1", actor_id="alice", role="sender", task_id="t-alice", namespace="ns")
+            )
+            await store.register_actor(
                 ActorSpec(group_id="g1", actor_id="bob", role="worker", task_id="t-bob", namespace="ns")
             )
             await store.admit_task(
@@ -416,3 +419,121 @@ def test_peer_messaging_refuses_when_disabled_and_refuses_future_schema(tmp_path
         SqliteControlStore(db, read_only=True)
     with pytest.raises(VersionRefused):
         SqliteControlStore(db, enable_peer_messaging=True)
+
+
+@pytest.mark.parametrize("kind", ["memory", "sqlite"])
+def test_peer_mailbox_blocks_cross_namespace_task_and_releases_claim_on_park(
+    kind: str, tmp_path: Path
+) -> None:
+    store = _make_store(kind, tmp_path)
+
+    async def scenario():
+        try:
+            await store.create_group(
+                GroupRecord(group_id="g1", namespace="tenant-a", coordinator_actor_id="lead")
+            )
+            await store.admit_task(
+                TaskAdmission(
+                    namespace="tenant-b",
+                    session_id="s-b",
+                    task_id="t-other-tenant",
+                    run_id="r-other",
+                    initial_input=InputContent(kind=InputKind.INITIAL, text="other tenant"),
+                )
+            )
+            # P0-1: cannot bind a task owned by another namespace
+            with pytest.raises(ContractError, match="namespace"):
+                await store.register_actor(
+                    ActorSpec(
+                        group_id="g1",
+                        actor_id="evil",
+                        role="worker",
+                        task_id="t-other-tenant",
+                        namespace="tenant-a",
+                    )
+                )
+
+            # Register valid actors in tenant-a
+            await store.register_actor(
+                ActorSpec(group_id="g1", actor_id="lead", role="coordinator", task_id="t-lead", namespace="tenant-a")
+            )
+            await store.register_actor(
+                ActorSpec(group_id="g1", actor_id="bob", role="worker", task_id="t-bob", namespace="tenant-a")
+            )
+            await store.admit_task(
+                TaskAdmission(
+                    namespace="tenant-a",
+                    session_id="s-a",
+                    task_id="t-bob",
+                    run_id="r-bob",
+                    initial_input=InputContent(kind=InputKind.INITIAL, text="bob"),
+                )
+            )
+
+            # P1-7: unregistered sender refused
+            with pytest.raises(ContractError, match="sender"):
+                await store.post_peer_message(
+                    namespace="tenant-a",
+                    group_id="g1",
+                    from_actor_id="ghost",
+                    to_actor_ids=("bob",),
+                    payload={"text": "hi"},
+                )
+
+            # P1-7: coordinator_only refuses explicit non-coordinator recipient
+            with pytest.raises(ContractError, match="coordinator"):
+                await store.post_peer_message(
+                    namespace="tenant-a",
+                    group_id="g1",
+                    from_actor_id="bob",
+                    to_actor_ids=("bob",),
+                    payload={"text": "wrong target"},
+                    visibility=MessageVisibility.COORDINATOR_ONLY,
+                )
+
+            # P0-2: parking in WAITING_MESSAGE releases live claim so wake runs BEFORE TTL expires
+            claim = await store.claim_task("t-bob", holder="w0", ttl_seconds=60.0, now=1.0)
+            assert claim is not None
+            task = await store.read_task("t-bob")
+            assert task is not None
+            await store.save_task(
+                task.transition(TaskStatus.WAITING_MESSAGE, reason=REASON_AWAITING_MESSAGE, at=1.5),
+                expected_status=TaskStatus.RUNNING,
+            )
+            assert await store.read_claim("t-bob") is None
+
+            await store.post_peer_message(
+                namespace="tenant-a",
+                group_id="g1",
+                from_actor_id="lead",
+                to_actor_ids=("bob",),
+                payload={"text": "wake now"},
+                now=2.0,
+            )
+
+            from yanxu_harness.providers import CoreStreamBridge, ProviderEvent, ProviderEventKind
+
+            def harness_for(_t: TaskRecord, _a: str) -> DefaultHarness:
+                return DefaultHarness(
+                    stream_fn=CoreStreamBridge(
+                        ScriptedProvider(
+                            [
+                                ProviderEvent(kind=ProviderEventKind.TEXT_DELTA, text="ok"),
+                                ProviderEvent(kind=ProviderEventKind.TERMINAL, stop_reason="stop"),
+                            ]
+                        )
+                    ),
+                    persistence=store,
+                    system_prompt="brief",
+                )
+
+            worker = LocalWorker(store, harness_for, clock=lambda: 2.0)
+            work = await worker.run_once(now=2.0)
+            assert work is not None
+            assert work.outcome == "settled:completed"
+        finally:
+            closer = getattr(store, "close", None)
+            if callable(closer):
+                closer()
+
+    run(scenario())

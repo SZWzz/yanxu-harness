@@ -105,6 +105,11 @@ class StoredEvent:
     payload: Mapping[str, Any] = field(default_factory=dict)
     run_id: str | None = None
     at: float = 0.0
+    #: Optional multi-agent causal metadata (persisted when supported by the store).
+    group_id: str | None = None
+    actor_id: str | None = None
+    causation_event_id: str | None = None
+    visibility: str = "public"
 
 
 @runtime_checkable

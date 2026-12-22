@@ -76,7 +76,11 @@ CREATE TABLE IF NOT EXISTS events (
     kind TEXT NOT NULL,
     payload TEXT NOT NULL,
     run_id TEXT,
-    at REAL NOT NULL
+    at REAL NOT NULL,
+    group_id TEXT,
+    actor_id TEXT,
+    causation_event_id TEXT,
+    visibility TEXT NOT NULL DEFAULT 'public'
 );
 """
 
@@ -110,6 +114,7 @@ class SqlitePersistence:
                 check_same_thread=False,
             )
             self._require_schema_version()
+            self._event_has_causal_columns = self._detect_event_causal_columns()
             return
         if str(self.path) != ":memory:":
             self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -120,7 +125,34 @@ class SqlitePersistence:
         self._connection.execute("PRAGMA synchronous=FULL")
         self._connection.execute("PRAGMA foreign_keys=ON")
         self._connection.executescript(_SCHEMA)
+        self._migrate_events_schema()
+        self._event_has_causal_columns = self._detect_event_causal_columns()
         self._register_schema_version()
+
+    def _detect_event_causal_columns(self) -> bool:
+        columns = {
+            str(row[1])
+            for row in self._connection.execute("PRAGMA table_info(events)").fetchall()
+        }
+        return {"group_id", "actor_id", "causation_event_id", "visibility"}.issubset(columns)
+
+    def _migrate_events_schema(self) -> None:
+        """Add backward-compatible causal metadata columns to legacy ``events`` tables."""
+        existing = {
+            str(row[1])
+            for row in self._connection.execute("PRAGMA table_info(events)").fetchall()
+        }
+        additions = (
+            ("group_id", "TEXT"),
+            ("actor_id", "TEXT"),
+            ("causation_event_id", "TEXT"),
+            ("visibility", "TEXT NOT NULL DEFAULT 'public'"),
+        )
+        for name, declaration in additions:
+            if name not in existing:
+                self._connection.execute(
+                    f"ALTER TABLE events ADD COLUMN {name} {declaration}"
+                )
 
     def _require_schema_version(self) -> None:
         """Verify the stored schema version without writing anything."""
@@ -313,6 +345,27 @@ class SqlitePersistence:
     def _read_events(self, after: int, limit: int) -> tuple[StoredEvent, ...]:
         if limit <= 0:
             raise ContractError("limit must be positive")
+        if self._event_has_causal_columns:
+            rows = self._connection.execute(
+                "SELECT sequence, kind, payload, run_id, at, group_id, actor_id, "
+                "causation_event_id, visibility FROM events WHERE sequence > ? "
+                "ORDER BY sequence LIMIT ?",
+                (after, limit),
+            ).fetchall()
+            return tuple(
+                StoredEvent(
+                    sequence=int(row[0]),
+                    kind=row[1],
+                    payload=json.loads(row[2]),
+                    run_id=row[3],
+                    at=float(row[4]),
+                    group_id=row[5],
+                    actor_id=row[6],
+                    causation_event_id=row[7],
+                    visibility=str(row[8] or "public"),
+                )
+                for row in rows
+            )
         rows = self._connection.execute(
             "SELECT sequence, kind, payload, run_id, at FROM events WHERE sequence > ? "
             "ORDER BY sequence LIMIT ?",
@@ -409,14 +462,20 @@ class SqlitePersistence:
                     "SELECT COALESCE(MAX(sequence), -1) + 1 FROM events"
                 ).fetchone()[0]
             )
+            visibility = event.visibility or "public"
             self._connection.execute(
-                "INSERT INTO events(sequence, kind, payload, run_id, at) VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO events(sequence, kind, payload, run_id, at, group_id, actor_id, "
+                "causation_event_id, visibility) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     next_sequence,
                     event.kind,
                     json.dumps(dict(event.payload), ensure_ascii=False, sort_keys=True),
                     event.run_id,
                     at,
+                    event.group_id,
+                    event.actor_id,
+                    event.causation_event_id,
+                    visibility,
                 ),
             )
             written.append(
@@ -426,6 +485,10 @@ class SqlitePersistence:
                     payload=dict(event.payload),
                     run_id=event.run_id,
                     at=at,
+                    group_id=event.group_id,
+                    actor_id=event.actor_id,
+                    causation_event_id=event.causation_event_id,
+                    visibility=visibility,
                 )
             )
         return tuple(written)

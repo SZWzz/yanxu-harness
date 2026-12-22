@@ -313,7 +313,20 @@ ledger_state = running（intent 已记录、未结算）
   未就绪/不一致/漂移零派发，原等待保留；`resolution` 只是审计提示。预算从快照继承，绝不因恢复刷新。
   结果事件提交后进程退出时，`Runner.resume_committed` 重做已提交相位欠下的动作（`REQUESTING_MODEL` 除外，保留 reconciliation）。
 
-## 5. 源码与验证入口
+## 5. SQLite 存储边界与组合方向（`0.7.0a2`）
+
+| 存储实现 | 所属库 | 是否共事务 | 原因与演进约定 |
+| --- | --- | --- | --- |
+| `SqliteControlStore`（含 `runs`/`events`/`tasks`/`inputs`/`plans`/`typed_budgets`/`peer_messaging`） | `control.db` | **是**（单连接 `BEGIN IMMEDIATE`） | 执行进度、已消费输入、计划绑定、预算预留与 PeerMailbox 唤醒必须在同一事务提交 |
+| `SqliteBlackboardStore.attach(control)` | `control.db`（组合复用连接） | **是**（经 `put_and_post_peer_message`） | 通过**组合**共享连接与锁，不继续向 `SqliteControlStore` 叠加第 5 个 Mixin |
+| `SqliteBlackboardStore(path)` | 独立文件 | 否（`put_and_post_peer_message` 显式拒绝） | 供无 Task 控制面的轻量多 Agent/评测场景单独使用 |
+| `SqliteGoalStore` | 独立文件 | 否 | 会话目标属于可选控制面，不强制接入 Task 控制库 |
+| `SqliteExecutionBackend` / `SqliteApprovalStore` | 独立文件 | 否（故意隔离） | 外部副作用 intent/receipt 与人工审批由 Gateway 权威持有，用 `unknown` 显式表达跨库不确定性 |
+| `SqliteArtifactStore` | 独立文件 | 否（内容寻址不可变） | 仅保存只写不改的原文对象，无状态流转 |
+
+后续 `0.8.0-alpha` 新增 `yanxu_harness.groups` 时，应优先采用组合式仓储（传入共享连接/事务执行器），不再扩展 `SqliteControlStore` 的多重继承链。
+
+## 6. 源码与验证入口
 
 - [Core Runner](../src/yanxu_harness/core/runner.py)
 - [纯状态迁移](../src/yanxu_harness/core/transitions.py)

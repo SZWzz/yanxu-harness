@@ -43,11 +43,13 @@ __all__ = [
     "BlackboardEntry",
     "BlackboardStore",
     "CompartmentScope",
+    "CompartmentVisibilityPolicy",
     "InMemoryBlackboardStore",
     "PrivateScratchpad",
     "SqliteBlackboardStore",
     "VisibilityPolicy",
     "VisibilityScope",
+    "put_and_post_peer_message",
 ]
 
 COMPARTMENT_SCHEMA_VERSION = 1
@@ -282,8 +284,13 @@ class BlackboardEntry:
 
 
 @dataclass(frozen=True)
-class VisibilityPolicy:
-    """Pure visibility gate evaluated before data reaches any actor or Provider."""
+class CompartmentVisibilityPolicy:
+    """Pure visibility gate evaluated before data reaches any actor or Provider.
+
+    Named distinctly from :class:`yanxu_harness.tools.gateway.VisibilityPolicy`
+    (which governs tool deployment exposure). ``VisibilityPolicy`` remains as a
+    compatibility alias inside this module.
+    """
 
     def allows_read(
         self,
@@ -347,6 +354,12 @@ class VisibilityPolicy:
         )
 
 
+#: Compatibility alias for callers written against ``0.7.0a1``.
+#: Prefer :class:`CompartmentVisibilityPolicy` to avoid collision with
+#: :class:`yanxu_harness.tools.gateway.VisibilityPolicy`.
+VisibilityPolicy = CompartmentVisibilityPolicy
+
+
 @runtime_checkable
 class BlackboardStore(Protocol):
     """Versioned, CAS-protected blackboard shared within a ``(namespace, group_id)``."""
@@ -404,8 +417,8 @@ class BlackboardStore(Protocol):
 class InMemoryBlackboardStore:
     """Volatile reference implementation of :class:`BlackboardStore`."""
 
-    def __init__(self, *, policy: VisibilityPolicy | None = None) -> None:
-        self._policy = policy or VisibilityPolicy()
+    def __init__(self, *, policy: CompartmentVisibilityPolicy | None = None) -> None:
+        self._policy = policy or CompartmentVisibilityPolicy()
         self._history: dict[tuple[str, str, str], list[BlackboardEntry]] = {}
         self._lock = threading.RLock()
 
@@ -556,12 +569,25 @@ class SqliteBlackboardStore:
         *,
         timeout: float = 5.0,
         read_only: bool = False,
-        policy: VisibilityPolicy | None = None,
+        policy: CompartmentVisibilityPolicy | None = None,
+        _connection: sqlite3.Connection | None = None,
+        _lock: threading.RLock | None = None,
+        _owner: Any = None,
     ) -> None:
         self.path = Path(path)
         self.read_only = bool(read_only)
-        self._policy = policy or VisibilityPolicy()
-        self._lock = threading.RLock()
+        self._policy = policy or CompartmentVisibilityPolicy()
+        self._owner = _owner
+        self._lock = _lock if _lock is not None else threading.RLock()
+        if _connection is not None:
+            self._connection = _connection
+            if self.read_only:
+                self._require_schema_version()
+            else:
+                with self._lock:
+                    self._connection.executescript(_BLACKBOARD_SCHEMA)
+                    self._register_schema_version()
+            return
         if self.read_only:
             if str(self.path) == ":memory:" or not self.path.exists():
                 raise ContractError(
@@ -586,11 +612,50 @@ class SqliteBlackboardStore:
         self._connection.executescript(_BLACKBOARD_SCHEMA)
         self._register_schema_version()
 
+    @classmethod
+    def attach(
+        cls,
+        control_store: Any,
+        *,
+        policy: CompartmentVisibilityPolicy | None = None,
+    ) -> "SqliteBlackboardStore":
+        """Attach a blackboard to an existing ``SqliteControlStore`` connection.
+
+        Composition avoids adding another mixin to ``SqliteControlStore`` while
+        letting :func:`put_and_post_peer_message` commit blackboard writes and
+        peer-message wake transitions in a **single** SQLite transaction.
+        Closing the returned adapter does not close ``control_store``.
+        """
+        connection = getattr(control_store, "_connection", None)
+        lock = getattr(control_store, "_lock", None)
+        path = getattr(control_store, "path", None)
+        if connection is None or lock is None or path is None:
+            raise ContractError(
+                "SqliteBlackboardStore.attach requires a SqliteControlStore-compatible owner "
+                "exposing path, _connection, and _lock"
+            )
+        return cls(
+            path,
+            read_only=bool(getattr(control_store, "read_only", False)),
+            policy=policy,
+            _connection=connection,
+            _lock=lock,
+            _owner=control_store,
+        )
+
+    @property
+    def attached_to(self) -> Any:
+        """The owning ``SqliteControlStore`` when attached, else ``None``."""
+        return self._owner
+
     @property
     def durability(self) -> Durability:
         return Durability.DURABLE
 
     def close(self) -> None:
+        if self._owner is not None:
+            # The owning control store owns the shared SQLite connection lifecycle.
+            return
         with self._lock:
             self._connection.close()
 
@@ -645,6 +710,76 @@ class SqliteBlackboardStore:
             schema_version=int(row[10]),
         )
 
+    def _put_locked(
+        self,
+        key: str,
+        value: Any,
+        *,
+        namespace: str,
+        group_id: str,
+        author_actor_id: str,
+        expected_revision: int | None,
+        visibility: VisibilityScope,
+        allowed_actors: Sequence[str],
+        now: float | None,
+    ) -> BlackboardEntry:
+        """Perform a CAS blackboard insert inside an already-open transaction."""
+        ns = _non_empty(namespace, "blackboard namespace")
+        gid = _non_empty(group_id, "blackboard group_id")
+        ekey = _non_empty(key, "blackboard key")
+        at = time.time() if now is None else float(now)
+        row = self._connection.execute(
+            "SELECT MAX(revision) FROM blackboard_entries "
+            "WHERE namespace = ? AND group_id = ? AND entry_key = ?",
+            (ns, gid, ekey),
+        ).fetchone()
+        current_rev = int(row[0]) if row is not None and row[0] is not None else None
+        if expected_revision is None:
+            if current_rev is not None:
+                raise StorageConflict(
+                    f"blackboard:{ns}:{gid}:{ekey}",
+                    f"entry already exists at revision {current_rev}; expected None",
+                )
+            next_rev = 1
+        else:
+            if current_rev != expected_revision:
+                raise StorageConflict(
+                    f"blackboard:{ns}:{gid}:{ekey}",
+                    f"stored revision {current_rev!r} does not match expected {expected_revision!r}",
+                )
+            next_rev = expected_revision + 1
+        entry = BlackboardEntry(
+            namespace=ns,
+            group_id=gid,
+            key=ekey,
+            revision=next_rev,
+            value=json.loads(json.dumps(value, ensure_ascii=False)),
+            author_actor_id=author_actor_id,
+            visibility=visibility,
+            allowed_actors=tuple(allowed_actors),
+            created_at=at,
+        )
+        self._connection.execute(
+            "INSERT INTO blackboard_entries("
+            "namespace, group_id, entry_key, revision, value_json, author_actor_id, "
+            "visibility, allowed_actors_json, created_at, digest, schema_version"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                entry.namespace,
+                entry.group_id,
+                entry.key,
+                entry.revision,
+                json.dumps(entry.value, ensure_ascii=False, sort_keys=True),
+                entry.author_actor_id,
+                entry.visibility.value,
+                json.dumps(list(entry.allowed_actors), ensure_ascii=False),
+                entry.created_at,
+                entry.digest,
+                entry.schema_version,
+            ),
+        )
+        return entry
+
     def _put_sync(
         self,
         key: str,
@@ -662,62 +797,19 @@ class SqliteBlackboardStore:
             raise ContractError(
                 f"{self.path} was opened read-only: a reader must not write to what it reads"
             )
-        ns = _non_empty(namespace, "blackboard namespace")
-        gid = _non_empty(group_id, "blackboard group_id")
-        ekey = _non_empty(key, "blackboard key")
-        at = time.time() if now is None else float(now)
         with self._lock:
             self._connection.execute("BEGIN IMMEDIATE")
             try:
-                row = self._connection.execute(
-                    "SELECT MAX(revision) FROM blackboard_entries "
-                    "WHERE namespace = ? AND group_id = ? AND entry_key = ?",
-                    (ns, gid, ekey),
-                ).fetchone()
-                current_rev = int(row[0]) if row is not None and row[0] is not None else None
-                if expected_revision is None:
-                    if current_rev is not None:
-                        raise StorageConflict(
-                            f"blackboard:{ns}:{gid}:{ekey}",
-                            f"entry already exists at revision {current_rev}; expected None",
-                        )
-                    next_rev = 1
-                else:
-                    if current_rev != expected_revision:
-                        raise StorageConflict(
-                            f"blackboard:{ns}:{gid}:{ekey}",
-                            f"stored revision {current_rev!r} does not match expected {expected_revision!r}",
-                        )
-                    next_rev = expected_revision + 1
-                entry = BlackboardEntry(
-                    namespace=ns,
-                    group_id=gid,
-                    key=ekey,
-                    revision=next_rev,
-                    value=json.loads(json.dumps(value, ensure_ascii=False)),
+                entry = self._put_locked(
+                    key,
+                    value,
+                    namespace=namespace,
+                    group_id=group_id,
                     author_actor_id=author_actor_id,
+                    expected_revision=expected_revision,
                     visibility=visibility,
-                    allowed_actors=tuple(allowed_actors),
-                    created_at=at,
-                )
-                self._connection.execute(
-                    "INSERT INTO blackboard_entries("
-                    "namespace, group_id, entry_key, revision, value_json, author_actor_id, "
-                    "visibility, allowed_actors_json, created_at, digest, schema_version"
-                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        entry.namespace,
-                        entry.group_id,
-                        entry.key,
-                        entry.revision,
-                        json.dumps(entry.value, ensure_ascii=False, sort_keys=True),
-                        entry.author_actor_id,
-                        entry.visibility.value,
-                        json.dumps(list(entry.allowed_actors), ensure_ascii=False),
-                        entry.created_at,
-                        entry.digest,
-                        entry.schema_version,
-                    ),
+                    allowed_actors=allowed_actors,
+                    now=now,
                 )
             except BaseException:
                 self._connection.execute("ROLLBACK")
@@ -994,8 +1086,8 @@ class ActorViewProjector:
     preserving protocol validity.
     """
 
-    def __init__(self, policy: VisibilityPolicy | None = None) -> None:
-        self._policy = policy or VisibilityPolicy()
+    def __init__(self, policy: CompartmentVisibilityPolicy | None = None) -> None:
+        self._policy = policy or CompartmentVisibilityPolicy()
 
     @staticmethod
     def _metadata_of(
@@ -1020,8 +1112,13 @@ class ActorViewProjector:
         reader_actor_id: str,
         is_coordinator: bool = False,
         metadata_by_index: Mapping[int, Mapping[str, Any]] | None = None,
+        allow_drop_instructions: bool = False,
     ) -> ActorViewProjection:
-        """Return a derived view containing only fragments visible to ``reader_actor_id``."""
+        """Return a derived view containing only fragments visible to ``reader_actor_id``.
+
+        Refuses to drop system/instruction fragments unless ``allow_drop_instructions=True``
+        so a visibility tag cannot silently wipe out system constraints or tool baselines.
+        """
         _non_empty(namespace, "projection namespace")
         _non_empty(group_id, "projection group_id")
         _non_empty(reader_actor_id, "projection reader_actor_id")
@@ -1059,6 +1156,21 @@ class ActorViewProjector:
                     )
                     break
             if blocked_reason:
+                has_instructions = fragment.kind == "instructions" or any(
+                    (
+                        msg.get("role")
+                        if isinstance(msg, Mapping)
+                        else getattr(msg, "role", None)
+                    )
+                    in {"system", "instructions"}
+                    for msg in fragment.messages
+                )
+                if has_instructions and not allow_drop_instructions:
+                    raise ContractError(
+                        "refusing to drop a system/instructions fragment under visibility filtering "
+                        f"({blocked_reason}); pass allow_drop_instructions=True only when the "
+                        "caller supplies a replacement baseline"
+                    )
                 dropped_count += len(fragment.messages)
                 dropped_reasons.append(blocked_reason)
             else:
@@ -1095,3 +1207,78 @@ class ActorViewProjector:
                 is_coordinator=is_coordinator,
             )
         )
+
+
+async def put_and_post_peer_message(
+    blackboard: SqliteBlackboardStore,
+    control: Any,
+    *,
+    namespace: str,
+    group_id: str,
+    key: str,
+    value: Any,
+    from_actor_id: str,
+    to_actor_ids: Sequence[str],
+    payload: Mapping[str, Any],
+    expected_revision: int | None = None,
+    blackboard_visibility: VisibilityScope = VisibilityScope.PUBLIC,
+    allowed_actors: Sequence[str] = (),
+    message_visibility: Any = "public",
+    idempotency_key: str = "",
+    causation_event_id: str = "",
+    message_id: str = "",
+    now: float | None = None,
+) -> tuple[BlackboardEntry, Any]:
+    """Atomically write a blackboard revision and post a peer message in ONE transaction.
+
+    Refuses loudly unless ``blackboard`` was created via
+    :meth:`SqliteBlackboardStore.attach` on the exact same ``control`` store —
+    preventing a silent two-database split write.
+    """
+    if not isinstance(blackboard, SqliteBlackboardStore) or blackboard.attached_to is not control:
+        raise ContractError(
+            "put_and_post_peer_message requires a SqliteBlackboardStore attached to the exact "
+            "same SqliteControlStore via SqliteBlackboardStore.attach(control); refusing to "
+            "split a blackboard write and peer wake across two databases"
+        )
+    if blackboard.read_only:
+        raise ContractError(
+            f"{blackboard.path} was opened read-only: a reader must not write to what it reads"
+        )
+    post_locked = getattr(control, "_post_peer_message_locked", None)
+    in_tx = getattr(control, "_in_transaction", None)
+    require_peer = getattr(control, "_require_peer_enabled", None)
+    if not callable(post_locked) or not callable(in_tx) or not callable(require_peer):
+        raise ContractError(
+            "put_and_post_peer_message requires a SqliteControlStore with peer messaging support"
+        )
+    require_peer()
+    at = time.time() if now is None else float(now)
+
+    def work() -> tuple[BlackboardEntry, Any]:
+        entry = blackboard._put_locked(
+            key,
+            value,
+            namespace=namespace,
+            group_id=group_id,
+            author_actor_id=from_actor_id,
+            expected_revision=expected_revision,
+            visibility=blackboard_visibility,
+            allowed_actors=allowed_actors,
+            now=at,
+        )
+        post_result = post_locked(
+            namespace=namespace,
+            group_id=group_id,
+            from_actor_id=from_actor_id,
+            to_actor_ids=to_actor_ids,
+            payload=payload,
+            visibility=message_visibility,
+            idempotency_key=idempotency_key,
+            causation_event_id=causation_event_id,
+            message_id=message_id,
+            at=at,
+        )
+        return entry, post_result
+
+    return await asyncio.to_thread(in_tx, work)

@@ -1,6 +1,6 @@
 # Documentation / 文档索引
 
-Current release / 当前发布：**`0.6.0a1` · public alpha**。已发布到 PyPI，跨平台矩阵与发布工作流通过，见[发行记录](release-0.6.0a1.zh-CN.md)。已发布 `0.5.0a1` 的证据保留在[原发行记录](release-0.5.0a1.zh-CN.md)，不替代本次发行验证。
+Current source candidate / 当前源码候选：**`0.7.0a2` · multi-agent message & view foundation**（未发布 PyPI）。Latest published PyPI release / 最新已发布：**`0.6.0a1` · public alpha**，见[发行记录](release-0.6.0a1.zh-CN.md)。已发布 `0.5.0a1` 的证据保留在[原发行记录](release-0.5.0a1.zh-CN.md)，不替代本次发行验证。
 
 ## Start here / 从这里开始
 

@@ -3643,18 +3643,33 @@ def _stored_events(
         event = Event(kind=EventKind(kind), payload=dict(payload or {}), sequence=index, run_id=run_id)
         out.append(
             StoredEvent(
-                sequence=0, kind=event.kind.value, payload=dict(event.payload), run_id=run_id
+                sequence=0,
+                kind=event.kind.value,
+                payload=dict(event.payload),
+                run_id=run_id,
+                group_id=event.group_id,
+                actor_id=event.actor_id,
+                causation_event_id=event.causation_event_id,
+                visibility=event.visibility.value,
             )
         )
     return tuple(out)
 
 
 def _as_event(stored: StoredEvent) -> Event:
+    from ..events import EventVisibility
+
+    raw_vis = getattr(stored, "visibility", None) or EventVisibility.PUBLIC.value
     return Event(
         kind=EventKind(stored.kind),
         payload=dict(stored.payload or {}),
+        sequence=stored.sequence,
         run_id=stored.run_id,
         at=stored.at or 0.0,
+        group_id=getattr(stored, "group_id", None),
+        actor_id=getattr(stored, "actor_id", None),
+        causation_event_id=getattr(stored, "causation_event_id", None),
+        visibility=EventVisibility(raw_vis),
     )
 
 

@@ -187,3 +187,70 @@ def test_event_v2_causal_metadata_and_v1_backward_read() -> None:
         EventEnvelope(
             namespace="ns", run_id="r1", attempt_id="a1", kind="x", visibility="secret"
         )
+
+
+def test_event_v2_causal_metadata_persists_in_memory_and_sqlite(tmp_path) -> None:
+    import asyncio
+    import sqlite3
+
+    from yanxu_harness.events import EventVisibility
+    from yanxu_harness.storage.memory import InMemoryPersistence
+    from yanxu_harness.storage.ports import StoredEvent
+    from yanxu_harness.storage.sqlite import SqlitePersistence
+
+    async def roundtrip(store) -> None:
+        written = await store.append_events(
+            [
+                StoredEvent(
+                    sequence=0,
+                    kind=EventKind.TURN_STARTED.value,
+                    payload={"turn": 2},
+                    run_id="r1",
+                    at=100.0,
+                    group_id="g1",
+                    actor_id="critic",
+                    causation_event_id="evt-1",
+                    visibility=EventVisibility.PRIVATE.value,
+                )
+            ]
+        )
+        assert written[0].group_id == "g1"
+        assert written[0].actor_id == "critic"
+        assert written[0].causation_event_id == "evt-1"
+        assert written[0].visibility == "private"
+        replayed = await store.read_events(after=-1, limit=10)
+        assert len(replayed) == 1
+        assert replayed[0].group_id == "g1"
+        assert replayed[0].actor_id == "critic"
+        assert replayed[0].causation_event_id == "evt-1"
+        assert replayed[0].visibility == "private"
+
+    asyncio.run(roundtrip(InMemoryPersistence()))
+
+    db = tmp_path / "runs.db"
+    sqlite_store = SqlitePersistence(db)
+    asyncio.run(roundtrip(sqlite_store))
+    sqlite_store.close()
+
+    # Legacy 5-column events table remains readable in read_only=True mode without migration
+    legacy_db = tmp_path / "legacy.db"
+    conn = sqlite3.connect(str(legacy_db))
+    conn.executescript(
+        """
+        CREATE TABLE harness_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        INSERT INTO harness_meta VALUES ('schema_version', '1');
+        CREATE TABLE runs (run_id TEXT PRIMARY KEY, version INTEGER NOT NULL, state TEXT NOT NULL, updated_at REAL NOT NULL);
+        CREATE TABLE leases (resource TEXT PRIMARY KEY, holder TEXT NOT NULL, token TEXT NOT NULL, fencing_token INTEGER NOT NULL, expires_at REAL NOT NULL);
+        CREATE TABLE events (sequence INTEGER PRIMARY KEY, kind TEXT NOT NULL, payload TEXT NOT NULL, run_id TEXT, at REAL NOT NULL);
+        INSERT INTO events VALUES (0, 'run_started', '{}', 'r0', 1.0);
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    reader = SqlitePersistence(legacy_db, read_only=True)
+    events = asyncio.run(reader.read_events(after=-1, limit=10))
+    reader.close()
+    assert len(events) == 1
+    assert events[0].group_id is None
+    assert events[0].visibility == "public"

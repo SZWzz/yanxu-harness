@@ -160,6 +160,10 @@ class InMemoryPersistence:
                 payload=dict(event.payload),
                 run_id=event.run_id,
                 at=event.at or time.time(),
+                group_id=event.group_id,
+                actor_id=event.actor_id,
+                causation_event_id=event.causation_event_id,
+                visibility=event.visibility,
             )
             self._events.append(stored)
             written.append(stored)

@@ -113,6 +113,7 @@ PUBLIC_SURFACE: dict[str, tuple[str, ...]] = {
         "BlackboardStore",
         "COMPARTMENT_SCHEMA_VERSION",
         "CompartmentScope",
+        "CompartmentVisibilityPolicy",
         "InMemoryBlackboardStore",
         "PrivateScratchpad",
         "SqliteBlackboardStore",
@@ -135,6 +136,7 @@ PUBLIC_SURFACE: dict[str, tuple[str, ...]] = {
         "StepMaterialValidity",
         "VisibilityPolicy",
         "VisibilityScope",
+        "put_and_post_peer_message",
     ),
     "yanxu_harness.diagnostics": ("TypedBudgetView",),
     "yanxu_harness.providers": (
@@ -339,8 +341,8 @@ def test_the_public_surface_is_smaller_than_the_module_tree() -> None:
     # far smaller than the number of public module-level names in the tree.
     # The cap is a heuristic against "document everything", not a product limit.
     # It moves when a new optional module is added deliberately; goals added 21
-    # names to the curated set in 0.6.0a1.
-    assert documented < 260, f"{documented} documented names is not a curated surface"
+    # names in 0.6.0a1 and multi-agent foundation added 29 curated names in 0.7.0a.
+    assert documented < 280, f"{documented} documented names is not a curated surface"
 
 
 @pytest.mark.skipif(not (PACKAGE_ROOT / "docs").is_dir(), reason="文档不在这份检出里")

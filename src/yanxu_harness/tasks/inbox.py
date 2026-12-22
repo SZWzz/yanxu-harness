@@ -1807,6 +1807,12 @@ class SqliteControlStore(
                 record.task_id,
             ),
         )
+        if record.status in {TaskStatus.WAITING, TaskStatus.WAITING_MESSAGE, TaskStatus.PAUSED}:
+            # Parked tasks do not occupy a worker slot; release the active claim row while
+            # leaving claim_counters intact so fencing tokens remain strictly monotonic.
+            self._connection.execute(
+                "DELETE FROM task_claims WHERE task_id = ?", (record.task_id,)
+            )
 
     def _load_input_locked(self, task_id: str, input_id: str) -> InputRecord | None:
         row = self._connection.execute(
@@ -2302,6 +2308,10 @@ class MemoryControlStore(
                     payload=dict(event.payload),
                     run_id=event.run_id,
                     at=event.at or time.time(),
+                    group_id=getattr(event, "group_id", None),
+                    actor_id=getattr(event, "actor_id", None),
+                    causation_event_id=getattr(event, "causation_event_id", None),
+                    visibility=str(getattr(event, "visibility", None) or "public"),
                 )
                 self._events.append(stored_event)
                 written.append(stored_event)
@@ -2514,6 +2524,8 @@ class MemoryControlStore(
                     f"{expected_status.value}"
                 )
             self._tasks[task.task_id] = task
+            if task.status in {TaskStatus.WAITING, TaskStatus.WAITING_MESSAGE, TaskStatus.PAUSED}:
+                self._claims.pop(task.task_id, None)
             return task
 
     async def read_schedulable(
@@ -2670,6 +2682,8 @@ class MemoryControlStore(
                     f"{expected_status.value}"
                 )
             self._tasks[task.task_id] = task
+            if task.status in {TaskStatus.WAITING, TaskStatus.WAITING_MESSAGE, TaskStatus.PAUSED}:
+                self._claims.pop(task.task_id, None)
             if relation is not None:
                 if relation.spawn_identity not in self._children:
                     raise ContractError(

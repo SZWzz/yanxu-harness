@@ -790,3 +790,17 @@ Focused verification mapped to the new `0.7.0a1` primitives:
 | Task transition table including `waiting_message` and `paused` | `tests/test_tasks_contract.py` |
 | Curated public surface, snapshot whitelist, import fence, extension version compatibility | `tests/test_public_api.py`, `tests/test_public_snapshot_whitelist.py`, `tests/test_import_fence.py`, `tests/extensions/test_e3_compat.py` |
 
+## 0.7.0a2 — multi-agent hardening (P0–P2)
+
+| Fix | Tests |
+| --- | --- |
+| P0-1 cross-namespace `task_id` refusal in `register_actor` / `post_peer_message` | `tests/test_tasks_peer_mailbox.py` |
+| P0-2 claim release on parking (`WAITING` / `WAITING_MESSAGE` / `PAUSED`) with monotonic fencing preserved | `tests/test_tasks_peer_mailbox.py` |
+| P0-3 `Event` v2 causal metadata persisted in `StoredEvent`, `InMemoryPersistence`, `SqlitePersistence` (legacy 5-column read-only safe) and `MemoryControlStore` | `tests/test_events_and_versions.py` |
+| P1-4 composition-based `SqliteBlackboardStore.attach(control)` + atomic `put_and_post_peer_message` (rollback + unattached refusal) | `tests/test_context_compartments.py` |
+| P1-5 `CompartmentVisibilityPolicy` rename (with `VisibilityPolicy` compatibility alias) distinct from `tools.VisibilityPolicy` | `tests/test_context_compartments.py`, `tests/test_public_api.py` |
+| P1-6 `assert_no_scope_leak` scans `to_record()` / `as_dict()` objects (`PeerMessage`, `EventEnvelope`, etc.) with cycle guard | `tests/test_context_compartments.py` |
+| P1-7 strict sender registration & `COORDINATOR_ONLY` recipient validation in `peer_store.py` | `tests/test_tasks_peer_mailbox.py` |
+| P1-8 strict `_require_version` in `tasks/types.py` (refuses `None`, `bool`, non-int) | `tests/test_tasks_contract.py` |
+| P2-12 `ActorViewProjector` refuses dropping system/instructions fragments unless `allow_drop_instructions=True`; example regression test | `tests/test_context_compartments.py`, `tests/test_examples_peer_mailbox.py` |
+

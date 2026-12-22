@@ -264,3 +264,177 @@ def test_leak_fixture_checks_events_and_blackboard_entries() -> None:
         sentinels={"PRIVATE_TOKEN": {"owner": "alice", "visibility": "private"}},
     )
     assert report.clean is True
+
+
+def test_leak_fixture_scans_peer_message_and_event_envelope_objects() -> None:
+    from yanxu_harness.runtime.envelope import EventEnvelope
+    from yanxu_harness.tasks import MessageVisibility, PeerMessage
+
+    msg = PeerMessage(
+        message_id="m-1",
+        namespace="ns",
+        group_id="g1",
+        from_actor_id="alice",
+        to_actor_ids=("bob",),
+        payload={"text": "LEAKED_PEER_BODY"},
+        visibility=MessageVisibility.PRIVATE,
+    )
+    with pytest.raises(AssertionError, match="LEAKED_PEER_BODY"):
+        assert_no_scope_leak(
+            [msg],
+            reader_actor_id="carol",
+            sentinels={"LEAKED_PEER_BODY": {"owner": "alice", "visibility": "private"}},
+        )
+
+    env = EventEnvelope(
+        namespace="ns",
+        run_id="r1",
+        attempt_id="a1",
+        kind="text_delta",
+        payload={"text": "LEAKED_ENVELOPE_BODY"},
+        visibility="private",
+    )
+    with pytest.raises(AssertionError, match="LEAKED_ENVELOPE_BODY"):
+        assert_no_scope_leak(
+            env,
+            reader_actor_id="carol",
+            sentinels={"LEAKED_ENVELOPE_BODY": {"owner": "alice", "visibility": "private"}},
+        )
+
+
+def test_actor_view_projector_refuses_to_drop_instructions_without_opt_in() -> None:
+    from yanxu_harness.context import CompartmentVisibilityPolicy
+    from yanxu_harness.tools import VisibilityPolicy as ToolVisibilityPolicy
+
+    assert CompartmentVisibilityPolicy is not ToolVisibilityPolicy
+    projector = ActorViewProjector(CompartmentVisibilityPolicy())
+    messages = [
+        {
+            "role": "system",
+            "content": "BASE_POLICY",
+            "metadata": {
+                "namespace": "ns",
+                "group_id": "g1",
+                "actor_id": "lead",
+                "visibility": "coordinator_only",
+            },
+        },
+        {"role": "user", "content": "hello"},
+    ]
+    with pytest.raises(ContractError, match="instructions"):
+        projector.project_messages(
+            messages, namespace="ns", group_id="g1", reader_actor_id="alice"
+        )
+    allowed = projector.project_messages(
+        messages,
+        namespace="ns",
+        group_id="g1",
+        reader_actor_id="alice",
+        allow_drop_instructions=True,
+    )
+    assert [m["content"] for m in allowed.messages] == ["hello"]
+
+
+def test_attached_blackboard_commits_and_rolls_back_with_peer_message(tmp_path: Path) -> None:
+    from yanxu_harness.context import put_and_post_peer_message
+    from yanxu_harness.tasks import (
+        REASON_AWAITING_MESSAGE,
+        ActorSpec,
+        GroupRecord,
+        InputContent,
+        InputKind,
+        SqliteControlStore,
+        TaskAdmission,
+        TaskStatus,
+    )
+
+    control = SqliteControlStore(tmp_path / "control.db", enable_peer_messaging=True)
+    separate_bb = SqliteBlackboardStore(tmp_path / "separate.db")
+    attached_bb = SqliteBlackboardStore.attach(control)
+
+    async def scenario():
+        try:
+            await control.create_group(GroupRecord(group_id="g1", namespace="ns"))
+            await control.register_actor(
+                ActorSpec(group_id="g1", actor_id="lead", role="coordinator", task_id="t-lead", namespace="ns")
+            )
+            await control.register_actor(
+                ActorSpec(group_id="g1", actor_id="bob", role="worker", task_id="t-bob", namespace="ns")
+            )
+            await control.admit_task(
+                TaskAdmission(
+                    namespace="ns",
+                    session_id="s1",
+                    task_id="t-bob",
+                    run_id="r-bob",
+                    initial_input=InputContent(kind=InputKind.INITIAL, text="wait"),
+                )
+            )
+            claim = await control.claim_task("t-bob", holder="w0", ttl_seconds=60.0, now=1.0)
+            assert claim is not None
+            task = await control.read_task("t-bob")
+            assert task is not None
+            await control.save_task(
+                task.transition(TaskStatus.WAITING_MESSAGE, reason=REASON_AWAITING_MESSAGE, at=1.5),
+                expected_status=TaskStatus.RUNNING,
+            )
+
+            # Separate SQLite DB is loudly refused
+            with pytest.raises(ContractError, match="attach"):
+                await put_and_post_peer_message(
+                    separate_bb,
+                    control,
+                    namespace="ns",
+                    group_id="g1",
+                    key="draft",
+                    value={"v": 1},
+                    from_actor_id="lead",
+                    to_actor_ids=("bob",),
+                    payload={"text": "bad split"},
+                )
+
+            # Attached DB commits blackboard + peer message + wake atomically
+            entry, posted = await put_and_post_peer_message(
+                attached_bb,
+                control,
+                namespace="ns",
+                group_id="g1",
+                key="draft",
+                value={"v": 1},
+                from_actor_id="lead",
+                to_actor_ids=("bob",),
+                payload={"text": "ready"},
+                now=2.0,
+            )
+            assert entry.revision == 1
+            assert posted.woken_task_ids == ("t-bob",)
+            assert (await control.read_task("t-bob")).status is TaskStatus.QUEUED
+
+            # Failure in peer message rolls back the blackboard write in the SAME transaction
+            with pytest.raises(ContractError, match="sender"):
+                await put_and_post_peer_message(
+                    attached_bb,
+                    control,
+                    namespace="ns",
+                    group_id="g1",
+                    key="draft",
+                    value={"v": 2},
+                    expected_revision=1,
+                    from_actor_id="unregistered",
+                    to_actor_ids=("bob",),
+                    payload={"text": "should rollback"},
+                    now=3.0,
+                )
+            still = await attached_bb.get(
+                "draft", namespace="ns", group_id="g1", reader_actor_id="lead"
+            )
+            assert still is not None and still.revision == 1 and still.value == {"v": 1}
+
+            # Closing the attached adapter does NOT close the owning control store
+            attached_bb.close()
+            assert await control.read_group("ns", "g1") is not None
+        finally:
+            separate_bb.close()
+            control.close()
+
+    run(scenario())

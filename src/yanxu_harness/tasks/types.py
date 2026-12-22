@@ -243,7 +243,8 @@ class ChildRefused(HarnessError):
 
 
 def _require_version(what: str, version: Any) -> int:
-    version = 1 if version is None else int(version)
+    if isinstance(version, bool) or not isinstance(version, int):
+        raise VersionRefused(what, version, SUPPORTED_TASK_SCHEMA_VERSIONS)
     if version not in SUPPORTED_TASK_SCHEMA_VERSIONS:
         raise VersionRefused(what, version, SUPPORTED_TASK_SCHEMA_VERSIONS)
     return version

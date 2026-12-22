@@ -36,11 +36,13 @@ from .compartments import (
     BlackboardEntry,
     BlackboardStore,
     CompartmentScope,
+    CompartmentVisibilityPolicy,
     InMemoryBlackboardStore,
     PrivateScratchpad,
     SqliteBlackboardStore,
     VisibilityPolicy,
     VisibilityScope,
+    put_and_post_peer_message,
 )
 from .controller import CONTEXT_STATE_SCHEMA_VERSION, ContextController, PreparationOutcome
 from .notes import INFERRED_SOURCES, NoteLedger, NoteSource, TaskNote, TaskNotes
@@ -110,6 +112,7 @@ __all__ = [
     "BudgetReport",
     "COMPARTMENT_SCHEMA_VERSION",
     "CompartmentScope",
+    "CompartmentVisibilityPolicy",
     "CONTEXT_STATE_SCHEMA_VERSION",
     "ContextController",
     "ContextAssessment",
@@ -168,6 +171,7 @@ __all__ = [
     "VisibilityPolicy",
     "VisibilityScope",
     "WindowedProjector",
+    "put_and_post_peer_message",
     "bounded_tool_output",
     "message_fragments",
     "read_artifact",

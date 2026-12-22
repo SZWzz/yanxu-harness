@@ -137,10 +137,24 @@ def _resolve_targets(
     group: GroupRecord,
     actors: Mapping[str, ActorSpec],
 ) -> tuple[ActorSpec, ...]:
+    if message.from_actor_id not in actors:
+        raise ContractError(
+            f"sender actor {message.from_actor_id!r} is not registered in group {group.group_id!r}"
+        )
     if message.visibility is MessageVisibility.COORDINATOR_ONLY:
         if not group.coordinator_actor_id:
             raise ContractError(
                 f"group {group.group_id!r} has no coordinator_actor_id for coordinator_only message"
+            )
+        invalid = [
+            target_id
+            for target_id in message.to_actor_ids
+            if target_id not in (group.coordinator_actor_id, "*")
+        ]
+        if invalid:
+            raise ContractError(
+                f"coordinator_only message can only target coordinator "
+                f"{group.coordinator_actor_id!r}, got {invalid}"
             )
         coord = actors.get(group.coordinator_actor_id)
         if coord is None:
@@ -358,6 +372,13 @@ class SqlitePeerMessagingMixin:
                 raise ContractError(
                     f"cannot register actor {actor.actor_id!r}: unknown group {actor.group_id!r}"
                 )
+            if actor.task_id:
+                bound_task = self._load_task_locked(actor.task_id)
+                if bound_task is not None and bound_task.namespace != actor.namespace:
+                    raise ContractError(
+                        f"cannot bind actor {actor.actor_id!r} in namespace {actor.namespace!r} "
+                        f"to task {actor.task_id!r} in namespace {bound_task.namespace!r}"
+                    )
             existing = self._load_actors_locked(actor.namespace, actor.group_id).get(actor.actor_id)
             if existing is not None:
                 if existing.role == actor.role and existing.task_id == actor.task_id:
@@ -409,7 +430,7 @@ class SqlitePeerMessagingMixin:
             self._read, lambda: self._load_actors_locked(namespace, group_id).get(actor_id)
         )
 
-    async def post_peer_message(
+    def _post_peer_message_locked(
         self,
         *,
         namespace: str,
@@ -417,14 +438,13 @@ class SqlitePeerMessagingMixin:
         from_actor_id: str,
         to_actor_ids: Sequence[str],
         payload: Mapping[str, Any],
-        visibility: MessageVisibility = MessageVisibility.PUBLIC,
+        visibility: MessageVisibility | str = MessageVisibility.PUBLIC,
         idempotency_key: str = "",
         causation_event_id: str = "",
         message_id: str = "",
-        now: float | None = None,
+        at: float,
     ) -> PeerMessagePostResult:
-        self._require_peer_enabled()
-        at = time.time() if now is None else float(now)
+        """Persist message, deliveries, outbox entries, and wake transitions inside a transaction."""
         vis = visibility if isinstance(visibility, MessageVisibility) else MessageVisibility(visibility)
         candidate = PeerMessage(
             message_id=message_id or f"pm-{uuid.uuid4().hex}",
@@ -446,127 +466,161 @@ class SqlitePeerMessagingMixin:
             payload=candidate.payload,
             causation_event_id=candidate.causation_event_id,
         )
-
-        def work() -> PeerMessagePostResult:
-            group = self._load_group_locked(namespace, group_id)
-            if group is None:
-                raise ContractError(f"unknown group {group_id!r} in namespace {namespace!r}")
-            if group.status is GroupStatus.CLOSED:
-                raise ContractError(f"group {group_id!r} is closed; refusing new peer message")
-            if idempotency_key:
-                dup = self._connection.execute(
-                    "SELECT namespace, group_id, message_id, sequence, from_actor_id, "
-                    "to_actor_ids_json, payload_json, visibility, idempotency_key, "
-                    "causation_event_id, created_at, schema_version, idempotency_digest "
-                    "FROM peer_messages WHERE namespace = ? AND group_id = ? AND idempotency_key = ?",
-                    (namespace, group_id, idempotency_key),
-                ).fetchone()
-                if dup is not None:
-                    if str(dup[12]) != digest:
-                        raise ContractError(
-                            f"idempotency_key {idempotency_key!r} already used with different "
-                            "message content"
-                        )
-                    return PeerMessagePostResult(
-                        message=self._message_from_row_locked(dup[:12]),
-                        duplicate=True,
-                    )
-            actors = self._load_actors_locked(namespace, group_id)
-            targets = _resolve_targets(candidate, group, actors)
-            counter_row = self._connection.execute(
-                "SELECT next_sequence FROM peer_message_counters "
-                "WHERE namespace = ? AND group_id = ?",
-                (namespace, group_id),
+        group = self._load_group_locked(namespace, group_id)
+        if group is None:
+            raise ContractError(f"unknown group {group_id!r} in namespace {namespace!r}")
+        if group.status is GroupStatus.CLOSED:
+            raise ContractError(f"group {group_id!r} is closed; refusing new peer message")
+        if idempotency_key:
+            dup = self._connection.execute(
+                "SELECT namespace, group_id, message_id, sequence, from_actor_id, "
+                "to_actor_ids_json, payload_json, visibility, idempotency_key, "
+                "causation_event_id, created_at, schema_version, idempotency_digest "
+                "FROM peer_messages WHERE namespace = ? AND group_id = ? AND idempotency_key = ?",
+                (namespace, group_id, idempotency_key),
             ).fetchone()
-            sequence = 1 if counter_row is None else int(counter_row[0])
-            self._connection.execute(
-                "INSERT INTO peer_message_counters(namespace, group_id, next_sequence) "
-                "VALUES (?, ?, ?) ON CONFLICT(namespace, group_id) "
-                "DO UPDATE SET next_sequence = excluded.next_sequence",
-                (namespace, group_id, sequence + 1),
-            )
-            stored = PeerMessage(
-                message_id=candidate.message_id,
-                namespace=candidate.namespace,
-                group_id=candidate.group_id,
-                from_actor_id=candidate.from_actor_id,
-                to_actor_ids=candidate.to_actor_ids,
-                payload=candidate.payload,
-                visibility=candidate.visibility,
-                idempotency_key=candidate.idempotency_key,
-                sequence=sequence,
-                causation_event_id=candidate.causation_event_id,
-                created_at=at,
-            )
-            self._connection.execute(
-                "INSERT INTO peer_messages(namespace, group_id, message_id, sequence, from_actor_id, "
-                "to_actor_ids_json, payload_json, visibility, idempotency_key, idempotency_digest, "
-                "causation_event_id, created_at, schema_version) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    stored.namespace,
-                    stored.group_id,
-                    stored.message_id,
-                    stored.sequence,
-                    stored.from_actor_id,
-                    json.dumps(list(stored.to_actor_ids), ensure_ascii=False),
-                    json.dumps(dict(stored.payload), ensure_ascii=False, sort_keys=True),
-                    stored.visibility.value,
-                    stored.idempotency_key,
-                    digest,
-                    stored.causation_event_id,
-                    stored.created_at,
-                    stored.schema_version,
-                ),
-            )
-            woken_tasks: list[str] = []
-            outbox_ids: list[str] = []
-            for target in targets:
-                self._connection.execute(
-                    "INSERT INTO peer_message_deliveries(namespace, group_id, message_id, "
-                    "recipient_actor_id, task_id, consumed_at) VALUES (?, ?, ?, ?, ?, NULL)",
-                    (namespace, group_id, stored.message_id, target.actor_id, target.task_id),
-                )
-                if not target.task_id:
-                    continue
-                outbox_id = f"ob-pm-{stored.message_id}-{target.actor_id}"
-                self._insert_outbox_locked(
-                    ControlOutboxEntry(
-                        outbox_id=outbox_id,
-                        kind=OUTBOX_PEER_MESSAGE,
-                        target_task_id=target.task_id,
-                        namespace=namespace,
-                        payload={
-                            "group_id": group_id,
-                            "message_id": stored.message_id,
-                            "sequence": stored.sequence,
-                            "from_actor_id": stored.from_actor_id,
-                            "to_actor_id": target.actor_id,
-                            "visibility": stored.visibility.value,
-                        },
-                        created_at=at,
+            if dup is not None:
+                if str(dup[12]) != digest:
+                    raise ContractError(
+                        f"idempotency_key {idempotency_key!r} already used with different "
+                        "message content"
                     )
+                return PeerMessagePostResult(
+                    message=self._message_from_row_locked(dup[:12]),
+                    duplicate=True,
                 )
-                outbox_ids.append(outbox_id)
-                task = self._load_task_locked(target.task_id)
-                if (
-                    task is not None
-                    and task.status is TaskStatus.WAITING_MESSAGE
-                    and task.cancel_requested_at is None
-                ):
-                    woken = task.transition(
-                        TaskStatus.QUEUED, reason=REASON_MESSAGE_RECEIVED, at=at
-                    )
-                    self._save_task_locked(woken)
-                    woken_tasks.append(target.task_id)
-            return PeerMessagePostResult(
-                message=stored,
-                duplicate=False,
-                woken_task_ids=tuple(woken_tasks),
-                outbox_ids=tuple(outbox_ids),
+        actors = self._load_actors_locked(namespace, group_id)
+        targets = _resolve_targets(candidate, group, actors)
+        counter_row = self._connection.execute(
+            "SELECT next_sequence FROM peer_message_counters "
+            "WHERE namespace = ? AND group_id = ?",
+            (namespace, group_id),
+        ).fetchone()
+        sequence = 1 if counter_row is None else int(counter_row[0])
+        self._connection.execute(
+            "INSERT INTO peer_message_counters(namespace, group_id, next_sequence) "
+            "VALUES (?, ?, ?) ON CONFLICT(namespace, group_id) "
+            "DO UPDATE SET next_sequence = excluded.next_sequence",
+            (namespace, group_id, sequence + 1),
+        )
+        stored = PeerMessage(
+            message_id=candidate.message_id,
+            namespace=candidate.namespace,
+            group_id=candidate.group_id,
+            from_actor_id=candidate.from_actor_id,
+            to_actor_ids=candidate.to_actor_ids,
+            payload=candidate.payload,
+            visibility=candidate.visibility,
+            idempotency_key=candidate.idempotency_key,
+            sequence=sequence,
+            causation_event_id=candidate.causation_event_id,
+            created_at=at,
+        )
+        self._connection.execute(
+            "INSERT INTO peer_messages(namespace, group_id, message_id, sequence, from_actor_id, "
+            "to_actor_ids_json, payload_json, visibility, idempotency_key, idempotency_digest, "
+            "causation_event_id, created_at, schema_version) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                stored.namespace,
+                stored.group_id,
+                stored.message_id,
+                stored.sequence,
+                stored.from_actor_id,
+                json.dumps(list(stored.to_actor_ids), ensure_ascii=False),
+                json.dumps(dict(stored.payload), ensure_ascii=False, sort_keys=True),
+                stored.visibility.value,
+                stored.idempotency_key,
+                digest,
+                stored.causation_event_id,
+                stored.created_at,
+                stored.schema_version,
+            ),
+        )
+        woken_tasks: list[str] = []
+        outbox_ids: list[str] = []
+        for target in targets:
+            self._connection.execute(
+                "INSERT INTO peer_message_deliveries(namespace, group_id, message_id, "
+                "recipient_actor_id, task_id, consumed_at) VALUES (?, ?, ?, ?, ?, NULL)",
+                (namespace, group_id, stored.message_id, target.actor_id, target.task_id),
             )
+            if not target.task_id:
+                continue
+            outbox_id = f"ob-pm-{stored.message_id}-{target.actor_id}"
+            self._insert_outbox_locked(
+                ControlOutboxEntry(
+                    outbox_id=outbox_id,
+                    kind=OUTBOX_PEER_MESSAGE,
+                    target_task_id=target.task_id,
+                    namespace=namespace,
+                    payload={
+                        "group_id": group_id,
+                        "message_id": stored.message_id,
+                        "sequence": stored.sequence,
+                        "from_actor_id": stored.from_actor_id,
+                        "to_actor_id": target.actor_id,
+                        "visibility": stored.visibility.value,
+                    },
+                    created_at=at,
+                )
+            )
+            outbox_ids.append(outbox_id)
+            task = self._load_task_locked(target.task_id)
+            if task is not None and task.namespace != group.namespace:
+                raise ContractError(
+                    f"cross-namespace task binding refused: actor {target.actor_id!r} in "
+                    f"namespace {group.namespace!r} points to task {target.task_id!r} in "
+                    f"namespace {task.namespace!r}"
+                )
+            if (
+                task is not None
+                and task.status is TaskStatus.WAITING_MESSAGE
+                and task.cancel_requested_at is None
+            ):
+                woken = task.transition(
+                    TaskStatus.QUEUED, reason=REASON_MESSAGE_RECEIVED, at=at
+                )
+                self._save_task_locked(woken)
+                woken_tasks.append(target.task_id)
+        return PeerMessagePostResult(
+            message=stored,
+            duplicate=False,
+            woken_task_ids=tuple(woken_tasks),
+            outbox_ids=tuple(outbox_ids),
+        )
 
-        return await asyncio.to_thread(self._in_transaction, work)
+    async def post_peer_message(
+        self,
+        *,
+        namespace: str,
+        group_id: str,
+        from_actor_id: str,
+        to_actor_ids: Sequence[str],
+        payload: Mapping[str, Any],
+        visibility: MessageVisibility = MessageVisibility.PUBLIC,
+        idempotency_key: str = "",
+        causation_event_id: str = "",
+        message_id: str = "",
+        now: float | None = None,
+    ) -> PeerMessagePostResult:
+        self._require_peer_enabled()
+        at = time.time() if now is None else float(now)
+        return await asyncio.to_thread(
+            self._in_transaction,
+            lambda: self._post_peer_message_locked(
+                namespace=namespace,
+                group_id=group_id,
+                from_actor_id=from_actor_id,
+                to_actor_ids=to_actor_ids,
+                payload=payload,
+                visibility=visibility,
+                idempotency_key=idempotency_key,
+                causation_event_id=causation_event_id,
+                message_id=message_id,
+                at=at,
+            ),
+        )
 
     async def consume_peer_messages(
         self,
@@ -737,6 +791,13 @@ class MemoryPeerMessagingMixin:
                 raise ContractError(
                     f"cannot register actor {actor.actor_id!r}: unknown group {actor.group_id!r}"
                 )
+            if actor.task_id:
+                bound_task = self._tasks.get(actor.task_id)
+                if bound_task is not None and bound_task.namespace != actor.namespace:
+                    raise ContractError(
+                        f"cannot bind actor {actor.actor_id!r} in namespace {actor.namespace!r} "
+                        f"to task {actor.task_id!r} in namespace {bound_task.namespace!r}"
+                    )
             actors = self._group_actors.setdefault(key, {})
             existing = actors.get(actor.actor_id)
             if existing is not None:
@@ -874,6 +935,12 @@ class MemoryPeerMessagingMixin:
                 )
                 outbox_ids.append(outbox_id)
                 task = self._tasks.get(target.task_id)
+                if task is not None and task.namespace != group.namespace:
+                    raise ContractError(
+                        f"cross-namespace task binding refused: actor {target.actor_id!r} in "
+                        f"namespace {group.namespace!r} points to task {target.task_id!r} in "
+                        f"namespace {task.namespace!r}"
+                    )
                 if (
                     task is not None
                     and task.status is TaskStatus.WAITING_MESSAGE

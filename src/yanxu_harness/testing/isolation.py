@@ -73,6 +73,7 @@ def _scan_value(
     path: str,
     forbidden: Mapping[str, Mapping[str, Any]],
     findings: list[LeakFinding],
+    seen: set[int],
 ) -> int:
     checked = 0
     if isinstance(value, str):
@@ -88,20 +89,34 @@ def _scan_value(
                     )
                 )
         return checked
+    obj_id = id(value)
+    if obj_id in seen:
+        return 0
     if isinstance(value, ActorViewProjection):
-        return _scan_value(value.messages, f"{path}.messages", forbidden, findings)
+        seen.add(obj_id)
+        return _scan_value(value.messages, f"{path}.messages", forbidden, findings, seen)
     if isinstance(value, BlackboardEntry):
-        return _scan_value(value.value, f"{path}.value", forbidden, findings)
+        seen.add(obj_id)
+        return _scan_value(value.value, f"{path}.value", forbidden, findings, seen)
     if isinstance(value, Event):
-        return _scan_value(value.payload, f"{path}.payload", forbidden, findings)
+        seen.add(obj_id)
+        return _scan_value(value.payload, f"{path}.payload", forbidden, findings, seen)
     if isinstance(value, Mapping):
+        seen.add(obj_id)
         for key, item in value.items():
-            checked += _scan_value(item, f"{path}.{key}", forbidden, findings)
+            checked += _scan_value(item, f"{path}.{key}", forbidden, findings, seen)
         return checked
     if isinstance(value, (list, tuple)):
+        seen.add(obj_id)
         for index, item in enumerate(value):
-            checked += _scan_value(item, f"{path}[{index}]", forbidden, findings)
+            checked += _scan_value(item, f"{path}[{index}]", forbidden, findings, seen)
         return checked
+    # Scan PeerMessage, EventEnvelope, GroupRecord, ActorSpec, TaskRecord, etc.
+    for method_name in ("to_record", "as_dict"):
+        projector = getattr(value, method_name, None)
+        if callable(projector):
+            seen.add(obj_id)
+            return _scan_value(projector(), f"{path}.{method_name}()", forbidden, findings, seen)
     return checked
 
 
@@ -134,7 +149,7 @@ def assert_no_scope_leak(
         ):
             forbidden[sentinel] = spec
     findings: list[LeakFinding] = []
-    checked = _scan_value(surface, "surface", forbidden, findings)
+    checked = _scan_value(surface, "surface", forbidden, findings, set())
     report = ScopeLeakReport(
         actor_id=reader_actor_id,
         findings=tuple(findings),

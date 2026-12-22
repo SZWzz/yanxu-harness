@@ -5,6 +5,46 @@ breaking changes are allowed between versions, and **persistent formats still
 require a migration or an explicit refusal** — an alpha is not a licence to drop
 a user's existing session (see `docs/contract.md` and `docs/recovery.md`).
 
+## 0.7.0a2 — multi-agent hardening: P0–P2 fixes (2026-12-22)
+
+* **P0-1 (cross-namespace isolation)**: `register_actor` and `post_peer_message`
+  now refuse binding or waking a task whose `namespace` differs from the group's
+  `namespace` in both `MemoryControlStore` and `SqliteControlStore`.
+* **P0-2 (immediate wake without TTL stall)**: transitioning a task to
+  `WAITING`, `WAITING_MESSAGE`, or `PAUSED` via `save_task` /
+  `save_task_with_notices` now clears its active `task_claims` row in the same
+  transaction while preserving monotonic fencing counters, so a woken actor can
+  be claimed immediately before the old claim TTL expires.
+* **P0-3 (Event v2 persistence)**: `StoredEvent`, `InMemoryPersistence`,
+  `SqlitePersistence`, `MemoryControlStore`, and `default_harness` now persist
+  and replay `group_id`, `actor_id`, `causation_event_id`, and `visibility`.
+  `SqlitePersistence` adds backward-compatible columns on writable open and
+  reads legacy 5-column `events` tables untouched in `read_only=True` mode.
+* **P1-4 (composition-based atomic blackboard + peer wake)**: adds
+  `SqliteBlackboardStore.attach(control_store)` (reusing the control store's
+  connection and lock without adding a fifth mixin) and
+  `put_and_post_peer_message()` to commit a CAS blackboard write and peer wake
+  in one SQLite transaction, loudly refusing unattached separate databases.
+* **P1-5 (naming collision)**: introduces `CompartmentVisibilityPolicy` to avoid
+  colliding with `yanxu_harness.tools.VisibilityPolicy` (keeping
+  `VisibilityPolicy` as a compatibility alias in `yanxu_harness.context`).
+* **P1-6 (`assert_no_scope_leak` coverage)**: recursively scans objects exposing
+  `to_record()` / `as_dict()` (such as `PeerMessage` and `EventEnvelope`) with
+  cycle protection to prevent silent false negatives.
+* **P1-7 / P1-8 (strict validation)**: `post_peer_message` now requires a
+  registered sender and rejects explicit non-coordinator recipients on
+  `COORDINATOR_ONLY` messages; `tasks/types.py:_require_version` now refuses
+  `None`, `bool`, and non-int values instead of coercing them.
+* **P2 (projector guard, docs, and regression test)**: `ActorViewProjector`
+  refuses to drop system/instructions fragments unless
+  `allow_drop_instructions=True`; adds
+  `tests/test_examples_peer_mailbox.py`; adds the authoritative SQLite store
+  boundary table and composition-over-mixin direction in
+  `docs/current-harness-architecture.zh-CN.md`; aligns version notes across
+  `README.md`, `README.zh-CN.md`, `SUPPORT.md`, `docs/README.md`, and
+  `docs/contract.md`; raises the curated public API cap in `test_public_api.py`
+  to `< 280`.
+
 ## 0.7.0a1 — multi-agent message and view foundation (2026-12-22)
 
 * Causal event envelope v2 (`EVENT_SCHEMA_VERSION = 2`,

@@ -1,8 +1,13 @@
 # Supported versions and dependencies
 
-> Status: **public alpha release, `0.6.0a1`** (2026-12-14).
+> Status: **public alpha candidate, `0.7.0a2`** (2026-12-22; latest published PyPI release: `0.6.0a1`, 2026-12-14).
 > This file distinguishes declared compatibility from actual
 > execution evidence; alpha APIs and persistence formats may change.
+
+The `0.7.0a2` candidate hardens the multi-agent message and view foundation
+introduced in `0.7.0a1` (causal Event v2 persistence, cross-namespace peer guards,
+claim release on parked tasks, composition-attached blackboard transactions,
+`CompartmentVisibilityPolicy`, and strict leak scanning).
 
 The `0.6.0a1` candidate adds optional session goals and bounded rounds, on top of the
 Plan/DAG orchestration, execution bindings, typed shared budgets, Step context and

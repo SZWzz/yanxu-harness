@@ -24,6 +24,7 @@ import asyncio
 import json
 import os
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -1092,10 +1093,11 @@ def test_f10_an_unknown_execution_schema_is_refused_instead_of_guessed(tmp_path:
     assert legacy.execution
     tampered = dict(legacy.execution)
     tampered["schema_version"] = 99
-    damaged = legacy.to_record()
-    damaged["execution"] = tampered
+    # The dataclass constructor is the raw codec: from_record now refuses the unknown
+    # nested version at the boundary, so the damaged row is built without it.
+    damaged = replace(legacy, execution=tampered)
     try:
-        run(store.save_run(RUN_ID, RunRecord.from_record(damaged).to_record(), expected_version=version))
+        run(store.save_run(RUN_ID, damaged.to_record(), expected_version=version))
     finally:
         store.close()
 

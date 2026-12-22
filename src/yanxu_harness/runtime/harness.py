@@ -368,6 +368,25 @@ class RunRecord:
             status = RunStatus(str(record["status"]))
         except ValueError as exc:
             raise ContractError(f"run record status {record['status']!r} is not a known RunStatus") from exc
+        execution = record.get("execution")
+        if execution is not None:
+            if not isinstance(execution, Mapping):
+                raise ContractError(
+                    "a run record's execution snapshot must be a mapping, "
+                    f"got {type(execution).__name__}"
+                )
+            if "schema_version" not in execution:
+                raise ContractError(
+                    "an execution state without a schema_version cannot be interpreted; "
+                    "refusing instead of guessing"
+                )
+            from ..core.execution import SUPPORTED_EXECUTION_STATE_SCHEMA_VERSIONS
+
+            require_version(
+                "execution state",
+                execution["schema_version"],
+                SUPPORTED_EXECUTION_STATE_SCHEMA_VERSIONS,
+            )
         return cls(
             run_id=str(record["run_id"]),
             namespace=str(record["namespace"]),
@@ -387,7 +406,7 @@ class RunRecord:
             labels=dict(record.get("labels") or {}),
             request_fingerprint=str(record.get("request_fingerprint") or ""),
             cancel_requested=record.get("cancel_requested"),
-            execution=record.get("execution"),
+            execution=execution,
             context_state=record.get("context_state"),
             updated_at=float(record.get("updated_at") or 0.0),
             schema_version=version,

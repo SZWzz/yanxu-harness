@@ -35,6 +35,43 @@ a user's existing session (see `docs/contract.md` and `docs/recovery.md`).
   `compare_multi_agent_replay`.
 * Offline example `examples/23_group_topologies.py` and regression test
   `tests/test_examples_groups.py`.
+* New twelve-name top-level facade: `Harness`, `RunRequest`, `RunContext`,
+  `Principal`, `tool`, `ToolDefinition`, `EffectBoundary`, `ApprovalStatus`,
+  `Store`, `provider`, `RunOutcome`, `HarnessError` (plus `__version__`),
+  imported lazily (PEP 562) — `import yanxu_harness` stays as cheap as before,
+  and only the name a caller actually touches pulls its module in.
+* `yanxu_harness.quick`: `tool` (one function into a `ToolDefinition`; a write
+  needs its `preview`, because an approval binds to what the approver saw),
+  `provider` (a real-model `stream_fn` from a model name; the key is read from
+  the environment variable *named* by `api_key_env` and handed over as a
+  `SecretReference`, never written to a config, an event or a log line),
+  `Store` (the three SQLite ledgers under one directory) and `Harness` —
+  `DefaultHarness` with quickstart `tools=[ToolDefinition, ...]` plus `store=`
+  wiring. Mixing `ToolDefinition` and core `ToolSpec` adapters in one harness
+  is refused rather than half-wired; anything that is not a `ToolDefinition`
+  passes through unchanged.
+* `yanxu_harness.effect_boundary`: `EffectBoundary` — the effect boundary
+  without a run: ledger, approval and receipt for one tool call from an
+  application that does not run the model loop. It owns no lease and no
+  dispatch budget; before dispatching anything it asks the ledger for the
+  owner's unsettled operations (an admitted intent with no receipt — the
+  crash window) and refuses if another is still open (`OwnerBarrierBlocked`,
+  a `HarnessError`). The reconciliation decision — business evidence, then the
+  ledger's `promote` — stays the host's.
+* A run record whose nested execution snapshot carries a schema version this
+  build does not support is now refused at the read boundary
+  (`RunRecord.from_record`), instead of handing the host a projection from a
+  layout it does not understand.
+* No change to the existing Run/Task/Plan persistence formats: the execution
+  state codec is still schema 5 (this build writes 5 and reads 1–5), and the
+  module-level typed API under `yanxu_harness.runtime`, `.tools`, `.storage`,
+  `.context` and the rest of the module tree is unchanged — it is the
+  advanced surface, not a second facade.
+* Contract: the facade section, the `Harness` same-name split, the version-5
+  execution-state history entry and the facade test coverage are recorded in
+  `docs/contract.md`; the fork's relationship to upstream pi is recorded in
+  `docs/upstream-pi.md`; the runnable quickstart is
+  `examples/24_quickstart_facade.py`.
 
 ## 0.7.0a2 — multi-agent hardening: P0–P2 fixes (2026-12-22)
 

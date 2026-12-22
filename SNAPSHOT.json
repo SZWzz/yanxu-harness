@@ -1762,9 +1762,9 @@
       "sha256": "035ac4597ec53c0cb9289112308f422b2fb0609d1a29a10d884a5aaa6a710f93"
     },
     {
-      "bytes": 14289,
+      "bytes": 14300,
       "path": "tests/mcp/test_tasks.py",
-      "sha256": "4d6398bcd47a56820f81c281640b448d3bbe8abf5e12da3d32369254a99c8587"
+      "sha256": "15a077b6f50407a18fb8589d57ba19cb079f38cb8ff7b8fdfcd2ca132ed4c848"
     },
     {
       "bytes": 1230,
@@ -2275,6 +2275,6 @@
   "imported_from": "packages/agent-harness in the host repository (initial import commit 321ef4f)",
   "package": "yanxu-harness",
   "status": "local candidate, unpublished",
-  "total_bytes": 7648775,
+  "total_bytes": 7648786,
   "version": "0.8.0a1"
 }

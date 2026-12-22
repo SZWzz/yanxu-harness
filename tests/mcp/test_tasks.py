@@ -307,7 +307,7 @@ async def test_the_child_gets_only_the_delegated_subset_and_unknown_changes_noth
         before_wait = len(reservations_after) + 1
         after_wait = await store.read_reservations("parent", unit=BudgetUnit.MODEL_REQUESTS)
         assert len(after_wait) == before_wait + 1, "one dispatch for the waiting child, no top-up"
-        assert (await store.read_task("child-wait")).deadline_at is None
+        assert (await store.read_task("child-wait")).deadline_at == parent_deadline
         assert (await store.read_task("parent")).deadline_at == parent_deadline
         assert (await store.read_task("child")).deadline_at == child_deadline
     finally:

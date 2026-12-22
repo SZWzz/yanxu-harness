@@ -1,6 +1,6 @@
 # Documentation / 文档索引
 
-Current source candidate / 当前源码候选：**`0.8.0a1` · dynamic multi-agent groups & evals**（未发布 PyPI）。Latest published PyPI release / 最新已发布：**`0.6.0a1` · public alpha**，见[发行记录](release-0.6.0a1.zh-CN.md)。已发布 `0.5.0a1` 的证据保留在[原发行记录](release-0.5.0a1.zh-CN.md)，不替代本次发行验证。
+Current source candidate / 当前源码候选：**`0.8.0a1` · dynamic multi-agent groups & evals**（未发布 PyPI）。本树另含十二名顶层门面与无 run 效果边界，见 [CHANGELOG](../CHANGELOG.md)。Latest published PyPI release / 最新已发布：**`0.6.0a1` · public alpha**，见[发行记录](release-0.6.0a1.zh-CN.md)。已发布 `0.5.0a1` 的证据保留在[原发行记录](release-0.5.0a1.zh-CN.md)，不替代本次发行验证。
 
 ## Start here / 从这里开始
 
@@ -15,6 +15,7 @@ Current source candidate / 当前源码候选：**`0.8.0a1` · dynamic multi-age
 | Inspect runs and tasks / 查看运行与任务 | [诊断事实说明](diagnostics-facts.zh-CN.md) · [关联时间线与指标](diagnostics-timeline.zh-CN.md) · [运行报告](samples/partial-recovery-report.md) · [任务报告](samples/task-diagnostics.md) · [离线评测](samples/evals/README.md) |
 | Drive one session goal / 推进会话目标 | [Goal 控制面契约](goals-contract.zh-CN.md) · [离线示例](../examples/21_goal_rounds.py) |
 | Multi-agent runtime foundation / 多 Agent 运行时地基 | [通用多 Agent 演进路线图](multi-agent-roadmap.zh-CN.md) · [0.8.0a1 详细开发计划](groups-0.8-implementation-plan.zh-CN.md) · [离线示例](../examples/22_peer_mailbox_compartments.py) |
+| Quickstart the twelve-name facade / 十二名门面快速上手 | [Public API contract — the twelve-name facade](contract.md#the-twelve-name-facade) · [Quickstart example](../examples/24_quickstart_facade.py) |
 
 Most integration contracts are in English. Detailed architecture, MCP and task guides are currently in Chinese.
 多数接入契约使用英文；详细架构、MCP 与任务指南目前使用中文。
@@ -30,6 +31,7 @@ Most integration contracts are in English. Detailed architecture, MCP and task g
 - [0.3.0a1 发行与宿主采用记录](release-0.3.0a1.zh-CN.md)：发行源码基线、产物摘要、实际验证及限制。
 - [0.4.0a1 发布与验证记录](release-0.4.0a1.zh-CN.md)：扩展装配、复核结论及新版本验证。
 - [Verification history](verification.md)：按版本、解释器与故障窗口记录的证据；历史通过数字不自动认证当前版本。
+- [Upstream pi: fork point and divergence](upstream-pi.md)：0.86.1 fork 点、上游 1.0.0 把 durable 层拆出 `agent-core`（→ `pi-durable`）、本 fork 保留「bundled durable + 效果边界层」且不跟随上游的三点记录。
 - [Supported environments and help](../SUPPORT.md)、[Contributing](../CONTRIBUTING.md)、[Security policy](../SECURITY.md)。
 - [公开源码整理与敏感内容检查](public-source-audit.zh-CN.md)：2026-10-20 的检查范围、发现与日志可用性。
 

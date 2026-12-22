@@ -28,6 +28,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_the_package_version_and_persisted_versions_are_unchanged() -> None:
+    # The package version tracks the release line this tree builds (0.8.0a1);
+    # the persisted schema versions are the compat promise and stay pinned.
     assert __version__ == "0.8.0a1"
     assert RUN_RECORD_SCHEMA_VERSION == 1
     assert SUPPORTED_RUN_RECORD_VERSIONS == (1,)

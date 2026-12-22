@@ -22,9 +22,9 @@
       "sha256": "ccb43d0a76f0a754c14b2792268b64622666983fd93ca320b71b698af772b9da"
     },
     {
-      "bytes": 27134,
+      "bytes": 29710,
       "path": "CHANGELOG.md",
-      "sha256": "1c9cb517d9107fca40469e9ae9110eca1365b5f32cbd7af07342439cdbbbb5c8"
+      "sha256": "746c1ee5652762f50e46863eac5c6322297f34397d3adadfb90662578f728be1"
     },
     {
       "bytes": 6275,
@@ -72,9 +72,9 @@
       "sha256": "72479f21a2faea17b7f4f01197451cb6e455714027fe92e3ca7ef55a8d6555f4"
     },
     {
-      "bytes": 7720,
+      "bytes": 8272,
       "path": "docs/README.md",
-      "sha256": "f5bf7a42c16e92edf94da4a5bef4bdafa1f3361ca9d7f7d60ee2273479201755"
+      "sha256": "a2a241cf7112a812c8f0518de01ad339528d5b8b6e88863bac879e05219e2a7d"
     },
     {
       "bytes": 36474,
@@ -122,9 +122,9 @@
       "sha256": "3318e214386b4444619a44073c4f108c7eb33e57584997494a82b40418749eb4"
     },
     {
-      "bytes": 78532,
+      "bytes": 83924,
       "path": "docs/contract.md",
-      "sha256": "439643b31a33504f2887c6a79df68a1868d5d13820372e8e0660333fc428f107"
+      "sha256": "82892737325c38456478c917814f1e7531eac7b4d46e9ba30cd63b5ef1b49e86"
     },
     {
       "bytes": 12970,
@@ -462,6 +462,11 @@
       "sha256": "b3d1791ed3fd5043f179bf80c41bd1081532b4383423a3ae03619400fedc536f"
     },
     {
+      "bytes": 2768,
+      "path": "docs/upstream-pi.md",
+      "sha256": "5a86e7d99bfbe10d6d24026c95efed6145b1a48f1c3df6824b2098b7d62c310c"
+    },
+    {
       "bytes": 120271,
       "path": "docs/verification.md",
       "sha256": "6b871871e57be0b388da7b75ef2588d8139af6eb077d573d1d3c83cb46e3d261"
@@ -582,6 +587,11 @@
       "sha256": "c317aac42cb67674b7d62def318509926f6b853d6b26d00abd4e70d9f9299aba"
     },
     {
+      "bytes": 12017,
+      "path": "examples/24_quickstart_facade.py",
+      "sha256": "64bd78401e764b3d4794547dc5a09f5087f17381ec11999fd4b0acff9203bfc8"
+    },
+    {
       "bytes": 4577,
       "path": "examples/extensions/mcp_reference_pack.py",
       "sha256": "251d84664d562c6147d04ec266a6ec0a3a6e2a259d989e5a255da5397182d506"
@@ -682,9 +692,9 @@
       "sha256": "8ba09832d5c09963dc4a7e5d0f65d12b2b522977250d30ccfe2e9334ede4ac39"
     },
     {
-      "bytes": 2000,
+      "bytes": 3725,
       "path": "src/yanxu_harness/__init__.py",
-      "sha256": "a558bc6da80c5c8e35e69b4ed050fb58bb12bfb815b89b883ed991346f71b726"
+      "sha256": "936173ed1609cb9001cf879996c045f2fdacbb4dec7c972d00f25052a032390e"
     },
     {
       "bytes": 4815,
@@ -890,6 +900,11 @@
       "bytes": 33302,
       "path": "src/yanxu_harness/diagnostics/types.py",
       "sha256": "0bd0febc0c06ae65223a1fdbe44a0611f0c6511102f6804594cf66b76f334931"
+    },
+    {
+      "bytes": 9976,
+      "path": "src/yanxu_harness/effect_boundary.py",
+      "sha256": "8abe484f7529253794ea51ae63c7195c81dbdb2ebb8888a71f74da86c8983e75"
     },
     {
       "bytes": 8441,
@@ -1237,6 +1252,11 @@
       "sha256": "c91429855b0f46257bfc359dad90c19f5c6908b524adeab7c9bfd450036c4197"
     },
     {
+      "bytes": 11889,
+      "path": "src/yanxu_harness/quick.py",
+      "sha256": "6085a4da67cd3f7c214469019af6ac9f50451b50e1740517b828d5b88c25d22e"
+    },
+    {
       "bytes": 1491,
       "path": "src/yanxu_harness/runtime/__init__.py",
       "sha256": "56fcaeaaf2166760331173d7b403f06f792474937fcbb1968e82551950c57d0b"
@@ -1267,9 +1287,9 @@
       "sha256": "952c644a5ac89dad90a09d030cb56470671b41f17213ba8bd70dd7f651695228"
     },
     {
-      "bytes": 18753,
+      "bytes": 19565,
       "path": "src/yanxu_harness/runtime/harness.py",
-      "sha256": "75ccb6d0a0486632ac2069f54df23d2f51c12efa6ff884ed690c7e1337ad254d"
+      "sha256": "69adba28a913f09290120cbecb1d54e7b425a55d014e4d3f4ee84899f03fb4d1"
     },
     {
       "bytes": 813,
@@ -1637,9 +1657,9 @@
       "sha256": "8b1475e730ec37699181f3f8cb081e3c59325affa8c849c250fcc5844b2e8e80"
     },
     {
-      "bytes": 3037,
+      "bytes": 3191,
       "path": "tests/extensions/test_e3_compat.py",
-      "sha256": "a748a325b1e7f4a643d429faa130dde1c02c22cd3011b19e4267d11771dbfe30"
+      "sha256": "fe2706db9f8857d3d8f7d6377bb03b41e92fca6cd8fa0d6e8ffa5f65db1051cc"
     },
     {
       "bytes": 5581,
@@ -1892,6 +1912,11 @@
       "sha256": "1366348c3b9296689916cc3ad1c10853cb8a5a53a2913c3a089e49e197080fdf"
     },
     {
+      "bytes": 8094,
+      "path": "tests/test_effect_boundary.py",
+      "sha256": "8ee08f067fa48510ae8969297571cb0912cdd19544012cdda67d4ed59ecb66c8"
+    },
+    {
       "bytes": 2576,
       "path": "tests/test_evals_multi_agent.py",
       "sha256": "741556a21d8ae5ce8602315715985710cf2aa4958ca045f062b62563807fa5c8"
@@ -2042,9 +2067,9 @@
       "sha256": "7f6cc202516f564c9a95b074a500ad2675c117fc96a5f89d40272f7659649d92"
     },
     {
-      "bytes": 13958,
+      "bytes": 14233,
       "path": "tests/test_public_api.py",
-      "sha256": "a72d39d1fd95e4644f7784fb63585fc857e57b1fb38dc3c0930a8ce718eab95e"
+      "sha256": "b1c30d8b01116effe689c719d9902fa31df282b4052fc136525c70440355c750"
     },
     {
       "bytes": 3142,
@@ -2057,14 +2082,19 @@
       "sha256": "375b47a0eec5470f96d123bb1fdb088e99fd59e2e07bd80e2e1ac8f26985a322"
     },
     {
+      "bytes": 5333,
+      "path": "tests/test_root_facade.py",
+      "sha256": "3568a411ec7b1ccdad85db2e59b1706a811813b433243051692044842f379dd0"
+    },
+    {
       "bytes": 9400,
       "path": "tests/test_runtime_checkpoint.py",
       "sha256": "ac4d21d4a65d2dd188ddccafa335eaecbfe15ab4acf3efeada0f849afca3069c"
     },
     {
-      "bytes": 46361,
+      "bytes": 46515,
       "path": "tests/test_runtime_commit_boundaries.py",
-      "sha256": "c26de973e29524fbf7f85a7180fcda18b5e58de3e24289eb97e6c8571cdcc02c"
+      "sha256": "ca48751dfc1b59841eddc45aa44d1bd5f9db5821f94d410bd4f4e2b44d4d5ab9"
     },
     {
       "bytes": 3801,
@@ -2107,9 +2137,9 @@
       "sha256": "2185f3f206a82c9f9c61f65a50933e8d7fb2a8f24b479573fd955153ca9186cc"
     },
     {
-      "bytes": 13679,
+      "bytes": 14444,
       "path": "tests/test_runtime_recovery_compat.py",
-      "sha256": "34d5dd99af432e5e2431e9b1644b9fb322deabc0bf9466932cfadcd2829e6b5f"
+      "sha256": "905f0f13e1c4ff1272b44d0963507255b436b6c74850992e286201d921cf4162"
     },
     {
       "bytes": 25336,
@@ -2275,6 +2305,6 @@
   "imported_from": "packages/agent-harness in the host repository (initial import commit 321ef4f)",
   "package": "yanxu-harness",
   "status": "local candidate, unpublished",
-  "total_bytes": 7648786,
+  "total_bytes": 7711268,
   "version": "0.8.0a1"
 }

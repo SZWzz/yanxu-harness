@@ -11,11 +11,14 @@ Public alpha. The source lives at
 and the import name is `yanxu_harness`. The source tree candidate is `0.8.0a1`
 (latest published PyPI release: `0.6.0a1`). `0.8.0a1` means what it says: the
 *shape* of the public API is deliberate and tested, and it may still change between
-alpha releases, with the change recorded in the changelog. The end-to-end chain this
+alpha releases, with the change recorded in the changelog. This alpha adds dynamic
+groups, ACTOR budgets, multi-depth trees, multi-agent evals, the twelve-name
+top-level facade and the no-run effect boundary (§3). The end-to-end chain this
 alpha is built for — task → tool call → preview → pause → process exit → new process
 reads the status → approval → resume → only the unfinished call runs → the model
 answers — is implemented and exercised by `examples/05_durable_approved_edit.py` in
-real processes.
+real processes, and the facade's own chain (including the owner barrier and its
+reconciliation) by `examples/24_quickstart_facade.py`.
 
 Implemented and tested in this release:
 
@@ -53,6 +56,7 @@ Implemented and tested in this release:
 | Offline task evaluation | `src/yanxu_harness/evals/` |
 | Durable task contract (frozen vocabulary and capability port) | `src/yanxu_harness/tasks/` |
 | Goals: one session objective and bounded rounds (development candidate) | `src/yanxu_harness/goals/` |
+| The twelve-name top-level facade (lazy, PEP 562) | `src/yanxu_harness/quick.py`, `src/yanxu_harness/effect_boundary.py` |
 
 The `0.5.0a1` release includes optional Plan/DAG orchestration under
 `src/yanxu_harness/plans/`. This capability was absent from the published
@@ -262,6 +266,14 @@ listener) are constructor-injected, there is no global default stream, and the
 identity it acts on comes from the `RunContext` the host established — a model
 never establishes an identity or widens the tool set.
 
+The same name is used for two different classes, and this contract keeps them
+apart: the protocol above is `runtime.harness.Harness`; the top-level
+`yanxu_harness.Harness` is the concrete quickstart harness — `quick.Harness`,
+a `DefaultHarness` subclass — and `yanxu_harness.Harness is
+runtime.harness.Harness` is `False` (checked in `tests/test_root_facade.py`).
+The protocol is the shape the module API documents; the facade name is what a
+quickstart gets (next section).
+
 * `src/yanxu_harness/core/outcome.py#LoopSuspended`
   is the control signal a list-returning entry raises when a run is waiting: the
   historical contract (a list of new messages, or an exception) cannot express a pause,
@@ -301,12 +313,64 @@ never establishes an identity or widens the tool set.
   reuses that state, different input raises `RunRequestDrift` without touching it,
   and an already-active run raises `RunBusy` instead of starting a second loop.
 
+### The twelve-name facade
+
+`yanxu_harness` re-exports exactly twelve names (plus `__version__`), imported
+lazily (PEP 562): a plain `import yanxu_harness` pulls in no submodule, and only
+the name a caller actually touches imports its module (`tests/test_root_facade.py`
+checks all of this, including the lazy-import rule, in a cold subprocess).
+
+* `Harness` — `DefaultHarness` with quickstart `tools=` wiring: pass
+  `ToolDefinition` objects (from `tool`) plus `store=` (or explicit `approvals=`
+  and `backend=`) and the gateway is built over the reference ledgers. A
+  `ToolDefinition` and a core `ToolSpec` adapter are two different kinds of
+  tool: mixing them in one harness is refused rather than half-wired, and
+  anything that is not a `ToolDefinition` passes through to the module API
+  unchanged. One harness drives one run at a time.
+* `RunRequest` — one model invocation.
+* `RunContext` — the runtime context with a server-side constructor:
+  `RunContext.server(namespace=..., session_id=..., run_id=..., subject=..., ...)`
+  builds the host-established identity and principal together. It is a subclass
+  of the runtime's `RunContext` only so the classmethod can live on the type a
+  quickstart imports; every instance is the same frozen dataclass.
+* `Principal` — the server-established actor.
+* `tool` — one function into a `ToolDefinition`; a write tool needs its
+  `preview`, because an approval binds to what the approver saw.
+* `ToolDefinition` — the declared tool contract.
+* `EffectBoundary` — the effect boundary without a run: one tool that changes
+  external data, called from an application that does not run the model loop.
+  It adds no semantics the gateway does not have: it owns no lease and no
+  dispatch budget. Before dispatching anything it asks the ledger for the
+  owner's unsettled operations (an admitted intent with no receipt — the
+  crash window) and refuses if another is still open; no work is dispatched
+  when it refuses. Reconciliation is the host's decision: business evidence,
+  then the ledger's `promote`.
+* `ApprovalStatus` — the operator's decision on a waiting approval.
+* `Store` — the three SQLite ledgers of one deployment under one directory
+  (`runs.db`, `operations.db`, `approvals.db`). The ledger files stay separate
+  on purpose: the contract does not promise a cross-database transaction, and
+  recovery works from references and receipts.
+* `provider` — a real-model `stream_fn` from a model name. The key is read
+  from the environment variable *named* by `api_key_env` (or from `secrets`
+  when the host already holds it) and handed to the provider as a
+  `SecretReference`; it is never written to a config, an event or a log line.
+  A missing key is a `ContractError` before any request is made.
+* `RunOutcome` — what one harness invocation returned.
+* `HarnessError` — the base of every error this package raises
+  (`OwnerBarrierBlocked` is one of them).
+
+The twelve names are the quickstart surface, not a second API: the full typed
+module surface (`yanxu_harness.runtime`, `.tools`, `.storage`, `.context` and
+the rest of the module tree) is unchanged and frozen across the 0.7 and 0.8 lines — it is
+the advanced surface.
+
 ### The execution state a run commits
 
 `src/yanxu_harness/core/execution.py#ExecutionState` is where a run is, as opposed to how
 it ended (`RunStatus`) or what happened to one call (`core.outcome.CallOutcome`).
 `state_to_record`/`state_from_record` are its versioned codec
-(`EXECUTION_STATE_SCHEMA_VERSION`, currently 2; version 1 is still read).
+(`EXECUTION_STATE_SCHEMA_VERSION`, currently 5; versions 1–4 are still read — §5 lists
+what each version added).
 `SUPPORTED_EXECUTION_STATE_SCHEMA_VERSIONS` is the whole set a build may interpret: an
 unknown or future version, an unknown phase or status and an unknown batch outcome are
 refused rather than guessed. Version 2 adds the per-call schedule facts (`declared_index`,
@@ -996,21 +1060,32 @@ The persisted formats this build writes, and what it still reads:
 | Format | Written | Read | Refusal rule |
 | --- | --- | --- | --- |
 | Run record (`RUN_RECORD_SCHEMA_VERSION`) | 1 | 1 | unknown version refused |
-| Execution state (`EXECUTION_STATE_SCHEMA_VERSION`) | 4 | 1, 2, 3, 4 | unknown version refused (`VersionRefused`); a version-1/2 record keeps its per-call outcome and only the ledger may say what ran |
+| Execution state (`EXECUTION_STATE_SCHEMA_VERSION`) | 5 | 1, 2, 3, 4, 5 | unknown version refused (`VersionRefused`); a version-1/2 record keeps its per-call outcome and only the ledger may say what ran |
 | Context/projection facts (`CONTEXT_STATE_SCHEMA_VERSION`) | 1 | 1 | unknown version refused |
 | Summary facts (`SUMMARY_FACTS_VERSION`) | 2 | 2 | a legacy prior is read only conservatively (counts are never taken across runs) |
 | Diagnostic report (`DIAGNOSTIC_SCHEMA_VERSION`) | 1 | 1 | unknown version refused |
 | Eval case/result (`EVAL_SCHEMA_VERSION`) | 1 | 1 | unknown version refused |
 | Harness storage schema (`storage/sqlite.py#SCHEMA_VERSION`) | current | current | a database from a newer build is refused, never "read hopefully" |
 
-Version 4 of the execution state adds the diagnostic measurements: the outstanding model
-dispatch (`request_instance`, `request_started_at`), the single pending measurement
-(`last_request_measurement`), and per-call timing (`BatchCallState.started_at` /
-`duration_ms`). Version 3 added `ExecutionState.arrangement` — the deployment a batch was
-declared under, recorded *before* the first dispatch. Version 2 added the per-call
-settlement fields. A record read from an older version never has values invented for the
-fields it lacks: the missing baseline is a refusal, the missing measurement is reported as
-unknown, and the missing per-call claim is left to the operation ledger.
+Version 5 of the execution state adds the durable-input facts of a persistent
+inbox: `input_refs` (the admitted inputs this invocation integrated but has not
+yet confirmed to the control store — the pending-confirmation set, which travels
+in the snapshot so a crash between the reducer accepting an input and the store
+marking it applied leaves the input claimable rather than lost),
+`input_watermark` (the highest input sequence this snapshot has integrated: the
+durable answer to "which inputs are already in this run", independent of what
+the inbox still holds) and `observed_inbox_revision` (the inbox revision the
+last poll observed, recorded so a terminal commit can refuse to end over an
+input that arrived in between). Version 4 adds the diagnostic measurements:
+the outstanding model dispatch (`request_instance`, `request_started_at`), the
+single pending measurement (`last_request_measurement`), and per-call timing
+(`BatchCallState.started_at` / `duration_ms`). Version 3 added
+`ExecutionState.arrangement` — the deployment a batch was declared under,
+recorded *before* the first dispatch. Version 2 added the per-call settlement
+fields. A record read from an older version never has values invented for the
+fields it lacks: the missing baseline is a refusal, the missing measurement is
+reported as unknown, and the missing per-call claim is left to the operation
+ledger.
 
 ## 6. Dependency direction
 
@@ -1138,12 +1213,20 @@ The orchestration layer's current read/write surface, frozen after the release-b
 
 ## 11. What the tests prove
 
-`tests/` runs without any other repository, without a
-network and without a model. It covers the tool contract, the discovery timing
+`tests/` runs without any other repository, without
+a network and without a model. It covers the tool contract, the discovery timing
 rule, the approval invalidation matrix, the `unknown` retry rule, skill scopes
 and path confinement, decision validation, context arithmetic, storage CAS/fence
 semantics, provider secrecy and the import fence. Host adapters can run the same
 checks through `src/yanxu_harness/testing/contract_suite.py`.
+
+The facade is checked as a surface, not as behaviour: `tests/test_root_facade.py`
+owns the twelve-name list (and `__version__`), the lazy-import rule (a cold
+subprocess proves a plain import pulls in no submodule), the alias identities and
+the `Harness` same-name split; `tests/test_effect_boundary.py` covers the replay
+of a settled receipt, the approval keyed by the caller-supplied operation id, the
+owner barrier over unsettled operations, the refusal of a ledger without the read
+capability and the required caller-supplied identity.
 
 The extension layer adds `tests/extensions/` (manifest/plan contracts, atomic
 assembly, rollback, lifecycle/owner, revocation, SQLite and cross-process

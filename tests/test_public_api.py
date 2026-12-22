@@ -25,7 +25,21 @@ from package_paths import PACKAGE_ROOT
 #: The documented public entry points, grouped the way `docs/contract.md` groups
 #: them. Each must be importable from the named module.
 PUBLIC_SURFACE: dict[str, tuple[str, ...]] = {
-    "yanxu_harness": ("__version__",),
+    "yanxu_harness": (
+        "__version__",
+        "ApprovalStatus",
+        "EffectBoundary",
+        "Harness",
+        "HarnessError",
+        "Principal",
+        "RunContext",
+        "RunOutcome",
+        "RunRequest",
+        "Store",
+        "ToolDefinition",
+        "provider",
+        "tool",
+    ),
     "yanxu_harness.core": (
         "Action",
         "AgentContext",

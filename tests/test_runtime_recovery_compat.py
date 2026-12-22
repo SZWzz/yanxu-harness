@@ -194,6 +194,28 @@ def test_an_unknown_execution_state_version_is_refused() -> None:
         state_from_record({"schema_version": EXECUTION_STATE_SCHEMA_VERSION + 1, "phase": "created"})
 
 
+def test_a_run_record_carrying_an_unknown_execution_version_is_refused() -> None:
+    """The nested execution snapshot is validated when the run record is read.
+
+    ``state()`` projects ``pending_work`` straight from the stored snapshot, so a record
+    whose nested codec this build cannot interpret must fail at the boundary rather than
+    hand a host a projection from a layout it does not understand.
+    """
+
+    record = {
+        "schema_version": 1,
+        "run_id": "r1",
+        "namespace": "project-a",
+        "status": "running",
+        "execution": {
+            "schema_version": EXECUTION_STATE_SCHEMA_VERSION + 1,
+            "phase": "created",
+        },
+    }
+    with pytest.raises(VersionRefused):
+        RunRecord.from_record(record)
+
+
 # --- operations ledger migration --------------------------------------------------------
 
 

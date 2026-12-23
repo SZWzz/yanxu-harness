@@ -47,14 +47,14 @@
       "sha256": "a0033f53c5daa636bb9bb90144f8639b7b011b8f6d5a238dee5fbf6445b954bc"
     },
     {
-      "bytes": 22232,
+      "bytes": 35580,
       "path": "README.md",
-      "sha256": "21342178a7dc16552164749cf332204777589b5203a0af15b21eb23e7d8f3157"
+      "sha256": "160ddd87c302aa94313ccc3ca568e33a7b8fc7b90d8ae3613aa17c6caff59431"
     },
     {
-      "bytes": 17835,
+      "bytes": 32819,
       "path": "README.zh-CN.md",
-      "sha256": "cac840a339319cc242999867fe6271dd4b991f7cfa1f9680cc1be1923eaa40cc"
+      "sha256": "f5e94c2d710086aa24a4b149f759fa29447c769d85786b34328e31943caf47e7"
     },
     {
       "bytes": 3242,
@@ -2275,6 +2275,6 @@
   "imported_from": "packages/agent-harness in the host repository (initial import commit 321ef4f)",
   "package": "yanxu-harness",
   "status": "local candidate, unpublished",
-  "total_bytes": 7648786,
+  "total_bytes": 7677118,
   "version": "0.8.0a1"
 }
